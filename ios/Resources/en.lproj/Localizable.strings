@@ -19,6 +19,10 @@
 "Wi-Fi 与蜂窝" = "Wi-Fi and cellular";
 "gpmc · GPL-3.0\nCPython · Python Software Foundation License\nblackboxprotobuf · MIT\nRequests 及依赖许可证随应用分发。" = "gpmc · GPL-3.0\nCPython · Python Software Foundation License\nblackboxprotobuf · MIT\nLicenses for Requests and its dependencies are included in the app.";
 "gpmc 节省空间模式" = "gpmc storage saver";
+"iCloud 待拉取" = "In iCloud";
+"iCloud 未下载" = "iCloud Only";
+"iCloud 未下载（待拉取）：{0} 项" = "In iCloud (needs fetch): {0}";
+"iCloud 未开启或同步暂停" = "iCloud Disabled or Sync Paused";
 "oauth_token 或 gpmc auth_data" = "oauth_token or gpmc auth_data";
 "{0} · {1} 个节点" = "{0} · {1} nodes";
 "{0} · {1} 项" = "{0} · {1}";
@@ -86,12 +90,15 @@
 "仅 Wi-Fi" = "Wi-Fi only";
 "仅代理 PicHarbor" = "Proxy PicHarbor only";
 "仅原始版本" = "Original only";
+"仅在 Wi-Fi 下拉取" = "Wi-Fi only";
+"仅在充电时拉取" = "Charging only";
 "仅在同一局域网内直接传输，不经过互联网。" = "Sends directly on the same local network. Nothing goes over the internet.";
 "仅在局域网内直接传输。发送前需电脑确认；请保持应用在前台，锁屏后传输停止。" = "Transfers directly over your local network after approval on your computer. Keep the app open; locking the screen stops the transfer.";
 "仅在需要兼容特定照片时手动调整。分步上传只改变提交顺序，不改变照片与视频的配对。切换只影响新任务。" = "Adjust manually only for compatibility. Stepwise upload changes the submission order, not the photo and video pairing. Changes apply to new tasks only.";
 "仅处理当前筛选结果。本机及云端照片保留；自动备份不会重新加入已移除项目的同一版本，仍可手动重新备份。" = "Only the filtered results are affected. Local and cloud photos are kept. Removed versions will not be added automatically, but can be backed up manually.";
 "仅导入节点，不使用文件中的规则、系统 VPN 或 DNS 设置。最多保存 20 份配置，每份最多 64 个节点。" = "Only nodes are imported. Rules, system VPN and DNS settings are not used. Save up to 20 configurations with 64 nodes each.";
 "仅显示已授权内容" = "Showing allowed photos only";
+"仅未备份项" = "Unbacked-up only";
 "仅清理核验通过且由你确认的本地照片。后台任务由系统安排，打开应用可继续推进。" = "Only verified photos you select are removed. iPhone schedules background work; open the app to continue.";
 "仅用于 PicHarbor 连接 Google，不影响其他应用。" = "Used only for PicHarbor connections to Google. Other apps are unaffected.";
 "仅用于已有凭据的协议验证。导入不会证明本机网页登录成功；请勿将凭据发送到聊天或上传到仓库。" = "For testing existing credentials. Importing does not validate web sign-in. Never share credentials in chat or a repository.";
@@ -127,6 +134,7 @@
 "任务默认跟随全局，也可在任务详情单独设置。直连需要明确允许，失败后继续等待，不会标记完成。" = "Tasks follow the global policy unless overridden in task details. Direct access requires permission. Failed connections wait and do not mark a task complete.";
 "任务默认跟随此设置，也可单独调整。仅在你允许时使用直连。" = "Tasks follow this setting unless individually overridden. Direct connections require your permission.";
 "优先保持正常连接，失败后结合延时和近期表现选择其他节点。" = "Keep working connections. On failure, choose another node using latency and recent results.";
+"优先拉取未备份项" = "Prioritize unbacked-up items";
 "传到这台电脑" = "Send to this computer";
 "传输中" = "Uploading";
 "传输到电脑" = "Transfer to computer";
@@ -161,15 +169,18 @@
 "允许访问相册" = "Allow Photos access";
 "元信息会随文件上传，云端处理可能调整部分信息。节省空间由设备或 Google 相册处理，不使用第三方图片处理服务。此处仅选择上传方式，实际配额占用以 Google 相册显示为准。大量备份前，建议先少量测试。" = "Metadata is uploaded with each file; cloud processing may change some details. Storage saver is processed on your device or by Google Photos, without a third-party image-processing service. This selects the upload method only; actual storage usage is shown in Google Photos. Try a small backup before uploading a large library.";
 "先备份照片，再关联动态视频。" = "Save the photo first, then link its motion video.";
+"先拉取 iCloud 原图到本地" = "Fetch iCloud Originals First";
 "先测试启动应用，再逐个测试候选。返回 PicHarbor 后记录实际打开的页面。系统接受链接不代表已到达目标页面。" = "Test app launch first, then each candidate. Return to PicHarbor to record the page that opened. System acceptance does not prove the target page opened.";
 "光圈" = "Aperture";
 "全局兜底策略" = "Global fallback policy";
 "全选" = "Select all";
 "全选已通过" = "Select all eligible";
+"全选未下载" = "Select All Cloud-Only";
 "全部" = "All";
 "全部可访问媒体" = "All accessible media";
 "全部可访问照片与视频" = "All accessible photos and videos";
 "全部可访问项目" = "All accessible items";
+"全部未下载" = "All iCloud-only";
 "全部来源" = "All sources";
 "全部现存日志" = "All retained logs";
 "公开收录的启动链接，待真机确认" = "Publicly listed launch link; device test needed";
@@ -181,6 +192,7 @@
 "关闭备份提示" = "Dismiss backup notice";
 "其他处理步骤" = "Other processing";
 "其他打开方式" = "Other ways to open";
+"其他错误" = "Other Error";
 "准备中 {0} · 上传中 {1} · 确认中 {2}" = "Preparing {0} · Uploading {1} · Confirming {2}";
 "准备原始配对资源" = "Prepare paired originals";
 "准备导出" = "Prepare export";
@@ -244,6 +256,7 @@
 "取消选择此项目" = "Deselect this item";
 "受系统限制" = "Restricted by iPhone";
 "另有 {0} 个节点暂不可用，可在配置详情查看。" = "{0} more nodes are unavailable. See configuration details.";
+"另有 {0} 项 iCloud 未下载，不在本次备份内" = "{0} more items are in iCloud and not included in this backup";
 "另有 {0} 项待计算大小。" = "The size of {0} more items is not yet known.";
 "只影响当前任务，随任务保存，不改变全局。修改会暂停当前传输并从文件边界重新连接，已提交内容仍先确认。" = "Applies only to this task and is saved with it. The global policy stays unchanged. Changing it reconnects the current transfer from the file boundary; submitted content is checked first.";
 "只打开首页" = "Opened Home only";
@@ -259,9 +272,13 @@
 "同时备份数量" = "Simultaneous backups";
 "后台备份由 iPhone 安排，低电量或网络限制时可能延后。打开应用可继续备份。" = "iPhone schedules background backups. Low battery or network limits may delay them. Open the app to continue.";
 "后台执行" = "Background activity";
+"后台检测本地状态… {0}/{1}" = "Checking local availability… {0}/{1}";
 "启动应用" = "Launch app";
 "启用 iCloud 照片时，删除会同步到同一图库的其他设备。系统删除授权由你决定。" = "With iCloud Photos, deletions sync to other devices in the same library. You decide whether to allow deletion.";
 "回忆有处安放" = "A home for your memories";
+"图库 {0} · 本地原图 {1} · iCloud 未下载 {2}" = "Library {0} · Local {1} · iCloud {2}";
+"图库中所有可见项目的原图均已在本地。" = "All visible items in your library already have local originals.";
+"图库总数" = "Library Total";
 "图库暂未提供所选版本，请重新选择版本或稍后重试。" = "The selected version is not available from the library. Choose another version or try again later.";
 "图片中未找到二维码，请选择清晰、完整的二维码图片。" = "No QR code found. Choose a clear image showing the entire code.";
 "在 App Store 查看" = "View in App Store";
@@ -294,8 +311,11 @@
 "外观" = "Appearance";
 "多次尝试仍未成功，已暂停自动重试。可以稍后继续。" = "Automatic retries have stopped after repeated failures. You can resume later.";
 "失败" = "Failed";
+"失败原因汇总" = "Failure Summary";
 "好" = "OK";
 "媒体类型" = "Media type";
+"存储位置" = "Storage Location";
+"存储空间不足" = "Insufficient Storage";
 "完成" = "Done";
 "完成时间" = "Completed";
 "完整文件名" = "Full filename";
@@ -346,6 +366,8 @@
 "已保留可读取的原文件，但照片或动态视频不完整，未确认完整的实况效果。" = "Readable originals are preserved, but the photo or motion video is incomplete. The full Live Photo effect is not verified.";
 "已允许清理尚未完整验证的 Live Photo，照片和视频仍需通过保存检查。" = "Cleanup of incompletely verified Live Photos is allowed. Both photo and video must still pass saving checks.";
 "已关闭" = "Off";
+"已准备 {0} 项待拉取。" = "Prepared {0} items to fetch.";
+"已加入 {0} 项指定媒体到拉取队列。" = "Added {0} selected items to the fetch queue.";
 "已加入备份队列 · {0} 项" = "Added to backup queue · {0}";
 "已加入备份队列。" = "Added to backup queue.";
 "已发送 {0}，电脑已有 {1}，跳过 {2}。" = "Sent {0}, already on the computer {1}, skipped {2}.";
@@ -357,6 +379,7 @@
 "已复制测试结果" = "Test results copied";
 "已存在，跳过" = "Already exists, skipped";
 "已完成" = "Completed";
+"已完成 {0}/{1} · 失败 {2}" = "Done {0}/{1} · Failed {2}";
 "已完成备份，部分内容复用了已有云端资源。" = "Backup complete. Some content was reused from existing cloud items.";
 "已导出的暂存原件不存在。请重新准备此任务；不需要删除相册原件。" = "The staged original is missing. Prepare this task again. Keep the original in Photos.";
 "已导出的暂存文件发生变化。请重新准备此任务；已有云端提交会先按内容核对。" = "The staged file changed. Prepare this task again. Existing cloud content will be checked first.";
@@ -368,8 +391,13 @@
 "已提交，等待关联确认" = "Submitted · Awaiting pairing confirmation";
 "已放宽清理检查" = "Cleanup checks relaxed";
 "已暂停" = "Paused";
+"已暂停，可随时继续。" = "Paused. Resume anytime.";
+"已暂停：当前未在充电。" = "Paused: device is not charging.";
+"已暂停：当前非 Wi-Fi 网络。" = "Paused: not connected to Wi-Fi.";
+"已暂停：设备可用空间不足 2 GB，已触发空间保护。" = "Paused: less than 2 GB free space remaining (storage guard).";
 "已有 gpmc 凭据" = "Existing gpmc credentials";
 "已有备份记录，但暂未查询到对应云端内容。会先重新检查，避免重复上传。" = "A previous backup exists, but the cloud lookup has not found it yet. It will be checked again before uploading.";
+"已本地" = "Local";
 "已检查 {0} / {1} 项" = "Checked {0} / {1}";
 "已测速 {0} / {1} 个节点" = "Tested {0} / {1} nodes";
 "已确认云端保存" = "Cloud saving confirmed";
@@ -378,6 +406,7 @@
 "已连接 {0}" = "Connected to {0}";
 "已退出后台" = "Removed from app switcher";
 "已退出，设备上的历史记录保留并按账号隔离。" = "Signed out. History is kept separately for each account.";
+"已选 {0} 项" = "{0} selected";
 "已选择 {0} 项" = "Selected: {0}";
 "已选相册 {0} 个" = "{0} albums selected";
 "已通过项默认选中，取消勾选后本轮保留。" = "Verified items are selected by default. Deselect an item to keep it during this review.";
@@ -403,6 +432,7 @@
 "开始发送" = "Start sending";
 "开始备份" = "Start backup";
 "开始备份 {0} 项" = "Start backup ({0})";
+"开始拉取 iCloud 原图到本地" = "Fetch iCloud Originals to Device";
 "开始日期" = "Start date";
 "开始检查" = "Start checking";
 "开源组件" = "Open-source components";
@@ -418,6 +448,7 @@
 "当前网络" = "Current connection";
 "当前节点" = "Current Node";
 "当前范围 {0} 项" = "Current scope: {0} items";
+"当前范围内没有待拉取的 iCloud 原图。" = "No iCloud-only originals in the selected scope.";
 "当前范围没有可备份的照片或视频，请检查范围和相册权限。" = "No photos or videos are available in this scope. Check the scope and Photos access.";
 "当前设置" = "Current settings";
 "当前账号有 {0} 张照片或视频可检查。同一照片只列一次，其他照片的备份可以继续。" = "Ready to check: {0}. Each photo appears once. Backups of other photos can continue.";
@@ -436,7 +467,9 @@
 "恢复默认设置？" = "Restore defaults?";
 "我已了解风险" = "I understand the risk";
 "所有节点不可用时" = "When All Nodes Are Unavailable";
+"所选 {0} 项在 iCloud 未下载，请先前往「拉取 iCloud 原图到本地」。" = "{0} selected items are still in iCloud. Open \"Fetch iCloud Originals\" first.";
 "所选截图" = "Selected screenshot";
+"所选项目均已有本地原图，无需拉取。" = "All selected items already have local originals.";
 "所选项目需要重新检查，原件已保留。" = "The selection needs another check. Originals are kept.";
 "所需内容已在云端找到并通过检查，已跳过上传。" = "All required content was found in the cloud and passed verification. Upload was skipped.";
 "手动" = "Manual";
@@ -453,11 +486,21 @@
 "扫描电脑二维码" = "Scan the computer QR code";
 "扫码添加订阅" = "Scan Subscription QR Code";
 "批次" = " batch";
+"拉取 iCloud 原图到本地" = "Fetch iCloud Originals";
+"拉取原图" = "Fetch";
+"拉取原图到本地" = "Fetch Originals";
+"拉取失败原因" = "Fetch Failure Reasons";
+"拉取完成：成功 {0}，失败 {1}。" = "Fetch complete: {0} succeeded, {1} failed.";
+"拉取范围" = "Scope";
+"拉取范围与条件" = "Scope & Conditions";
+"拉取进度" = "Fetch Progress";
 "拍摄位置" = "Location";
 "拍摄信息" = "Camera information";
 "拍摄时间" = "Date taken";
 "拒绝" = "Decline";
 "持续诊断" = "Continuous diagnostics";
+"指定媒体" = "Selected Media";
+"指定相册" = "Specific album";
 "按当前核验策略继续" = "Continue with current check settings";
 "按当前设置重新备份" = "Back up again with current settings";
 "提交超时（秒）" = "Commit timeout (seconds)";
@@ -483,9 +526,11 @@
 "无法读取图片，请选择另一张二维码图片。" = "Could not read the image. Choose another QR code image.";
 "无法读取已保存的识别结果，请重新创建备份任务。" = "The saved format decision could not be read. Please create a new backup task.";
 "无法读取这项照片，请检查相册访问权限。" = "This photo could not be read. Check Photos access.";
+"无线传输仅发送本地原图，当前范围将跳过约 {0} 个 iCloud 未下载项。" = "Wireless transfer sends local originals only. About {0} iCloud-only items in this scope will be skipped.";
 "无进展超时（秒）" = "No-progress timeout (seconds)";
 "日志保留" = "Log retention";
 "日志默认持续记录，保留 14 天或 64 MiB。导出包含 JSONL 和可读文本，不包含账号、凭据或媒体内容。" = "Logs are always recorded and retained for 14 days or 64 MiB. Exports contain JSONL and readable text, with no accounts, credentials or media.";
+"日期范围" = "Date range";
 "日期：{0} 至 {1}" = "Dates: {0} to {1}";
 "旧任务 {0} 项，可迁移 {1} 项" = "{0} legacy jobs, {1} migratable";
 "旧版记录" = "Earlier records";
@@ -502,10 +547,12 @@
 "暂停任务" = "Pause tasks";
 "暂停并等待" = "Pause and wait";
 "暂停当前结果" = "Pause filtered tasks";
+"暂停拉取" = "Pause";
 "暂停等待" = "Pause and Wait";
 "暂存文件不可用。点击重试，将重新读取照片并继续备份。" = "The temporary file is unavailable. Tap Retry to read the photo again and continue.";
 "暂存文件发生变化。点击重试，将重新读取照片并核对内容。" = "The temporary file has changed. Tap Retry to read the photo again and check its contents.";
 "暂存资源" = "Temporary files";
+"暂无失败记录。" = "No failed items.";
 "暂无日志" = "No retained logs";
 "暂无符合条件的任务" = "No matching tasks";
 "暂时无法分享" = "Unable to share";
@@ -532,6 +579,7 @@
 "未备份" = "Not backed up";
 "未完成" = "Unfinished";
 "未开启" = "Off";
+"未开启「允许从 iCloud 下载」，本次发送将跳过约 {0} 个未下载项。" = "iCloud downloads are off — this send will skip about {0} iCloud-only items.";
 "未测速" = "Not Tested";
 "未确认" = "Not confirmed";
 "未能保存更新记录。" = "Could not save update history.";
@@ -541,6 +589,10 @@
 "未能读取配置文件。" = "Could not read the configuration file.";
 "未获得相机权限，仍可从相册选择二维码。" = "Camera access is unavailable. You can still choose a QR code from Photos.";
 "未连接" = "Not connected";
+"本地" = "Local";
+"本地原图" = "Local Originals";
+"本地原图状态" = "Local Original Status";
+"本地待上传" = "Local Queued";
 "本地文件" = "Local File";
 "本地配置" = "Local configuration";
 "本批暂无符合筛选的任务" = "No matching tasks in this batch";
@@ -548,6 +600,7 @@
 "本机账号" = "Accounts on this iPhone";
 "本次处理超时，稍后会重试。" = "This attempt timed out. It will retry shortly.";
 "来源" = "Source";
+"查看失败原因（{0}）" = "View Failure Reasons ({0})";
 "查看活动" = "View Activity";
 "查看照片详情" = "View photo details";
 "查询耗时包含协议排队与网络响应。" = "Duration includes request queuing and network response.";
@@ -570,6 +623,7 @@
 "欢迎使用 PicHarbor" = "Welcome to PicHarbor";
 "正在上传" = "Uploading";
 "正在为未完成任务应用网络设置…" = "Applying connection settings to unfinished tasks…";
+"正在从 iCloud 拉取原图到本地…" = "Fetching originals from iCloud to local library…";
 "正在使用" = "In Use";
 "正在使用：{0} · {1} 个节点" = "In use: {0} · {1} nodes";
 "正在停止，当前请求结束后保留检查结果" = "Stopping after the current request. Completed results are kept.";
@@ -588,6 +642,7 @@
 "正在校验资源导出" = "Checking photo export";
 "正在核对已提交的配对结果，请稍后重试。" = "Checking the submitted pair. Please try again later.";
 "正在核对所选项目并请求系统删除" = "Checking selection and requesting deletion";
+"正在核对电脑已有文件…" = "Checking existing files on computer…";
 "正在核对相册创建结果，请稍后重试归类，不会重复创建" = "Checking the album creation result. Retry album organization later; another album will not be created.";
 "正在核验或清理照片，完成后可连接账号。" = "Photos are being checked or removed. Connect an account when finished.";
 "正在核验或清理照片，请等待完成后再操作账号。" = "Photos are being checked or removed. Wait before changing accounts.";
@@ -611,10 +666,12 @@
 "此二维码不是有效的 HTTP 或 HTTPS 订阅链接。" = "This QR code does not contain a valid HTTP or HTTPS subscription URL.";
 "此任务已有固定的资源版本。请重新准备任务，已有云端结果会先查重。" = "This task already has a fixed version. Prepare it again; existing cloud content will be checked first.";
 "此任务正在处理，请等待本次检查结束。" = "This task is being processed. Wait for this check to finish.";
+"此功能与传输/备份解耦，仅把 iCloud 原图拉取到系统照片库，不删除任何本地照片。受 iOS 后台限制建议前台运行；若开启了系统「优化储存空间」，拉下来的原图仍可能被系统回收，建议拉完尽快备份或开启「下载并保留原件」。" = "Decoupled from backup/transfer: downloads iCloud originals into Apple Photos without deleting any local photos. Keep the app in foreground for large batches; if Optimize Storage is enabled, iOS may reclaim originals later — back up soon or enable Download and Keep Originals.";
 "此处会将照片和配对视频作为两个文件分享。如需分享为一张动态照片，请前往 iPhone 自带的“照片”应用。" = "The photo and paired video will be shared as two files. To share a single Live Photo, use the Photos app on your iPhone.";
 "此设置已由应用配置调整。" = "This setting has been adjusted by application configuration.";
 "没有可发送的照片或视频。" = "There are no photos or videos to send.";
 "没有可显示的项目" = "Nothing to show";
+"没有未下载的 iCloud 媒体" = "No Cloud-Only Media";
 "活动" = "Activity";
 "活动记录" = "Activity records";
 "浅色" = "Light";
@@ -638,6 +695,8 @@
 "清空" = "Clear";
 "清空测试记录" = "Clear test records";
 "清空测试记录？" = "Clear test records?";
+"清空选择" = "Clear Selection";
+"清空队列" = "Clear Queue";
 "点击首页右上角头像" = "Tap your profile picture at the top right";
 "焦距" = "Focal length";
 "照片" = "Photos";
@@ -673,6 +732,7 @@
 "登录页面已停止，请重新加载后继续。" = "The sign-in page stopped. Reload to continue.";
 "目标电脑" = "Destination computer";
 "直连" = "Direct";
+"相册权限受限" = "Photos Access Restricted";
 "相册访问" = "Photos access";
 "相册资源多次变化，已暂停自动尝试。照片准备完成后点击继续／重试即可，无需重新选择。" = "The photo kept changing, so automatic retries paused. When ready, resume or retry without selecting it again.";
 "相册资源导出与读取校验通过" = "Photo export and read check passed";
@@ -728,6 +788,7 @@
 "约 {0}" = "About {0}";
 "结束日期" = "End date";
 "结果仅保存在本机，不自动发送。反馈时请补充 Google 相册版本；不需要提供账号或登录凭据。" = "Results stay on this device and are not sent automatically. Include your Google Photos version when reporting. No account or login credentials are needed.";
+"统计中…" = "Counting…";
 "继续" = "Continue";
 "继续 / 重试" = "Resume / Retry";
 "继续任务" = "Resume tasks";
@@ -735,6 +796,7 @@
 "继续备份" = "Continue backups";
 "继续当前结果" = "Resume filtered tasks";
 "继续扫描" = "Scan Again";
+"继续拉取（剩余 {0} 项）" = "Resume ({0} remaining)";
 "继续暂停任务" = "Resume paused tasks";
 "继续等待完整验证" = "Keep waiting for full verification";
 "缓存上限（MB）" = "Buffer limit (MB)";
@@ -744,6 +806,7 @@
 "网络与后台" = "Connection and background";
 "网络设置立即生效，手动暂停的任务保持暂停。正在上传的文件可能需要重传。关闭自动备份不会取消已有任务。" = "Connection settings apply immediately. Manually paused tasks stay paused. An active upload may restart. Turning off automatic backup does not cancel existing tasks.";
 "网络请求失败，请检查网络后重试。" = "Network request failed. Check your connection and retry.";
+"网络错误" = "Network Error";
 "自动" = "Automatic";
 "自动 · 动态照片原文件上传" = "Automatic · original Motion Photo";
 "自动 · 原文件上传" = "Automatic · original files";
@@ -782,6 +845,7 @@
 "订阅读取失败，请检查网络或改用文件导入。" = "The subscription could not be loaded. Check your connection or import a file.";
 "让回忆安心留存" = "Keep your memories safe";
 "设备" = "Device";
+"设备可用空间" = "Available Storage";
 "设备设置候选" = "Device settings candidate";
 "设置" = "Settings";
 "设置入口候选" = "Settings candidate";
@@ -817,6 +881,7 @@
 "请输入有效的 HTTP 或 HTTPS 订阅链接。" = "Enter a valid HTTP or HTTPS subscription URL.";
 "请输入有效的 HTTPS 订阅链接。" = "Enter a valid HTTPS subscription URL.";
 "请输入范围内的整数。" = "Enter whole numbers within the allowed ranges.";
+"请选择" = "Please select";
 "请选择 5 MiB 以内的诊断文件。" = "Choose a diagnostic file no larger than 5 MiB.";
 "请选择节点" = "Choose a Node";
 "请选择要添加的订阅。" = "Choose a subscription to add.";
@@ -878,6 +943,8 @@
 "选择当前范围全部" = "Select all in current scope";
 "选择此项目" = "Select this item";
 "选择照片与视频" = "Choose photos and videos";
+"选择相册" = "Select Album";
+"选择要拉取的媒体" = "Select Media to Fetch";
 "选择记录取消归档" = "Select records to unarchive";
 "选择记录归档" = "Select records to archive";
 "逐项识别并保留原有形式；不会自动转换格式。切换只影响新任务。" = "Detects each item and preserves its existing format without automatic conversion. Changes apply to new tasks only.";
@@ -918,6 +985,7 @@
 "重试" = "Retry";
 "重试 0–10 次；查询 15–300 秒；提交 15–600 秒；无进展 30–1800 秒；文件处理 10–1440 分钟；云端等待 10–240 分钟。" = "Retries: 0–10. Queries: 15–300 s. Commits: 15–600 s. No progress: 30–1800 s. File processing: 10–1440 min. Cloud waiting: 10–240 min.";
 "重试全部异常任务" = "Retry all failed tasks";
+"重试失败项（{0}）" = "Retry Failed ({0})";
 "链接仅保存在本机，不加入诊断报告。" = "The URL stays on this device and is excluded from diagnostics.";
 "链接测试（临时）" = "Link tests (temporary)";
 "错误码" = "Error code";

@@ -7,6 +7,7 @@ struct LiveLinkView: View {
     @ObservedObject private var language = LanguagePreferences.shared
     @EnvironmentObject private var model: HarborModel
     @ObservedObject private var link = LiveLinkController.shared
+    @ObservedObject private var localScanner = LocalAvailabilityScanner.shared
     @State private var scan = false
     @State private var manual = false
     @State private var scopePicker = false
@@ -84,7 +85,21 @@ struct LiveLinkView: View {
                 Button { scopePicker = true } label: {
                     HStack { Text(L10n.text("选择照片与视频")); Spacer(); Image(systemName: "chevron.down").font(.caption) }
                 }.disabled(link.busy)
-                Toggle(L10n.text("允许从 iCloud 下载"), isOn: $link.allowCloud).disabled(link.busy)
+                if localScanner.totalCount > 0 {
+                    let scopeCloudOnly = localScanner.cloudOnlyCount(in: assets)
+                    Text(L10n.text("图库 {0} · 本地原图 {1} · iCloud 未下载 {2}", [
+                        String(localScanner.totalCount),
+                        String(localScanner.localOriginalCount),
+                        String(localScanner.cloudOnlyCount)
+                    ])).font(.footnote).foregroundStyle(.secondary)
+                    if scopeCloudOnly > 0 {
+                        Text(L10n.text("无线传输仅发送本地原图，当前范围将跳过约 {0} 个 iCloud 未下载项。", [String(scopeCloudOnly)]))
+                            .font(.footnote).foregroundStyle(.orange)
+                        NavigationLink { CloudFetchView() } label: {
+                            Label(L10n.text("先拉取 iCloud 原图到本地"), systemImage: "icloud.and.arrow.down")
+                        }
+                    }
+                }
                 if model.library.status != .authorized && model.library.status != .limited {
                     Button(L10n.text("允许访问相册")) { Task { await model.library.authorize() } }
                 }
@@ -126,6 +141,7 @@ struct LiveLinkView: View {
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(L10n.text("完成")) { focused = nil } } }
         .onAppear {
             link.reload()
+            localScanner.scheduleScan(assets: model.library.assets, revision: model.library.revision)
             if !initializedScope { albums = Set(model.settings.selectedAlbums); all = albums.isEmpty; initializedScope = true }
         }
         .onDisappear { if !scan { link.stop() } }
@@ -182,7 +198,7 @@ struct LiveLinkView: View {
     private func start() {
         let extras = host.trimmingCharacters(in: .whitespacesAndNewlines) == scannedHost ? altHosts : []
         link.send(host: host, port: port, prefix: fingerprint, code: code, scanned: scanned.isEmpty ? nil : scanned,
-                  assets: assets, allowCloud: link.allowCloud, alts: extras)
+                  assets: assets, alts: extras)
     }
 }
 

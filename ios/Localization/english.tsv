@@ -953,3 +953,71 @@ HTTP 或 HTTPS 订阅链接|HTTP or HTTPS subscription URL
 从文件选择|Choose a file
 生成并添加|Generate and attach
 无法生成诊断文件，请缩小日期范围后重试。|Unable to create the diagnostic file. Try a shorter date range.
+iCloud 待拉取|In iCloud
+iCloud 未下载|iCloud Only
+iCloud 未下载（待拉取）：{0} 项|In iCloud (needs fetch): {0}
+iCloud 未开启或同步暂停|iCloud Disabled or Sync Paused
+仅在 Wi-Fi 下拉取|Wi-Fi only
+仅在充电时拉取|Charging only
+仅未备份项|Unbacked-up only
+优先拉取未备份项|Prioritize unbacked-up items
+先拉取 iCloud 原图到本地|Fetch iCloud Originals First
+全选未下载|Select All Cloud-Only
+全部未下载|All iCloud-only
+其他错误|Other Error
+另有 {0} 项 iCloud 未下载，不在本次备份内|{0} more items are in iCloud and not included in this backup
+后台检测本地状态… {0}/{1}|Checking local availability… {0}/{1}
+图库 {0} · 本地原图 {1} · iCloud 未下载 {2}|Library {0} · Local {1} · iCloud {2}
+图库中所有可见项目的原图均已在本地。|All visible items in your library already have local originals.
+图库总数|Library Total
+失败原因汇总|Failure Summary
+存储位置|Storage Location
+存储空间不足|Insufficient Storage
+已准备 {0} 项待拉取。|Prepared {0} items to fetch.
+已加入 {0} 项指定媒体到拉取队列。|Added {0} selected items to the fetch queue.
+已完成 {0}/{1} · 失败 {2}|Done {0}/{1} · Failed {2}
+已暂停，可随时继续。|Paused. Resume anytime.
+已暂停：当前未在充电。|Paused: device is not charging.
+已暂停：当前非 Wi-Fi 网络。|Paused: not connected to Wi-Fi.
+已暂停：设备可用空间不足 2 GB，已触发空间保护。|Paused: less than 2 GB free space remaining (storage guard).
+已本地|Local
+已选 {0} 项|{0} selected
+开始拉取 iCloud 原图到本地|Fetch iCloud Originals to Device
+当前范围内没有待拉取的 iCloud 原图。|No iCloud-only originals in the selected scope.
+所选 {0} 项在 iCloud 未下载，请先前往「拉取 iCloud 原图到本地」。|{0} selected items are still in iCloud. Open \"Fetch iCloud Originals\" first.
+所选项目均已有本地原图，无需拉取。|All selected items already have local originals.
+拉取 iCloud 原图到本地|Fetch iCloud Originals
+拉取原图|Fetch
+拉取原图到本地|Fetch Originals
+拉取失败原因|Fetch Failure Reasons
+拉取完成：成功 {0}，失败 {1}。|Fetch complete: {0} succeeded, {1} failed.
+拉取范围|Scope
+拉取范围与条件|Scope & Conditions
+拉取进度|Fetch Progress
+指定媒体|Selected Media
+指定相册|Specific album
+无线传输仅发送本地原图，当前范围将跳过约 {0} 个 iCloud 未下载项。|Wireless transfer sends local originals only. About {0} iCloud-only items in this scope will be skipped.
+日期范围|Date range
+暂停拉取|Pause
+暂无失败记录。|No failed items.
+未开启「允许从 iCloud 下载」，本次发送将跳过约 {0} 个未下载项。|iCloud downloads are off — this send will skip about {0} iCloud-only items.
+本地|Local
+本地原图|Local Originals
+本地原图状态|Local Original Status
+本地待上传|Local Queued
+查看失败原因（{0}）|View Failure Reasons ({0})
+正在从 iCloud 拉取原图到本地…|Fetching originals from iCloud to local library…
+正在核对电脑已有文件…|Checking existing files on computer…
+此功能与传输/备份解耦，仅把 iCloud 原图拉取到系统照片库，不删除任何本地照片。受 iOS 后台限制建议前台运行；若开启了系统「优化储存空间」，拉下来的原图仍可能被系统回收，建议拉完尽快备份或开启「下载并保留原件」。|Decoupled from backup/transfer: downloads iCloud originals into Apple Photos without deleting any local photos. Keep the app in foreground for large batches; if Optimize Storage is enabled, iOS may reclaim originals later — back up soon or enable Download and Keep Originals.
+没有未下载的 iCloud 媒体|No Cloud-Only Media
+清空选择|Clear Selection
+清空队列|Clear Queue
+相册权限受限|Photos Access Restricted
+统计中…|Counting…
+继续拉取（剩余 {0} 项）|Resume ({0} remaining)
+网络错误|Network Error
+设备可用空间|Available Storage
+请选择|Please select
+选择相册|Select Album
+选择要拉取的媒体|Select Media to Fetch
+重试失败项（{0}）|Retry Failed ({0})
