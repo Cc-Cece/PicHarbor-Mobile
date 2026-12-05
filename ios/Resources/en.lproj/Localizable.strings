@@ -359,6 +359,7 @@
 "将电脑上的连接二维码放入取景框" = "Place the computer connection QR code in the frame";
 "将订阅二维码放入取景框" = "Place the subscription QR code in the camera view";
 "将跳过{0}{1}{2}检查。请输入“我已了解风险”。" = "Skip {0}{1}{2}. Enter “I understand the risk”.";
+"将逐项核对云端并补备份缺失（本地原图 {0} 项 · iCloud 未下载 {1} 项）" = "Check each item against the cloud and back up missing ones ({0} local originals · {1} iCloud not downloaded)";
 "小图阈值 {0} KB，大小未知的原件仍保留" = "Small-image threshold: {0} KB; originals with unknown size stay included";
 "少于 1 分钟" = "Less than 1 min";
 "尚未完整验证的 Live Photo 会保留。" = "Incompletely verified Live Photos are kept.";

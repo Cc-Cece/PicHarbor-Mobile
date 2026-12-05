@@ -102,21 +102,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     var permissionRevision by mutableIntStateOf(0);private set
     var albumChoices by mutableStateOf(listOf<Pair<String,String>>());private set
     var pendingManualIds:List<String>?=null;private set
-    var reconciling by mutableStateOf(false);private set
-    var reconcileProcessed by mutableIntStateOf(0);private set
-    var reconcileTotal by mutableIntStateOf(0);private set
-    var lastReconcileSummary by mutableStateOf<ReconcileSummary?>(null);private set
-    var pendingFullReconcile by mutableStateOf<ReconcileSummary?>(null);private set
-    fun dismissFullReconcile(){pendingFullReconcile=null}
-    fun reconcileCloud(forFullBackup:Boolean=false)=action {
-        reconciling=true;reconcileProcessed=0;reconcileTotal=0
-        try {
-            val summary=graph.backup.reconcileMarks{done,total->reconcileProcessed=done;reconcileTotal=total}
-            lastReconcileSummary=summary
-            if(forFullBackup)pendingFullReconcile=summary
-            else message="核对完成：已删除 ${summary.missing} · 回收站 ${summary.trashed} · 画质变更 ${summary.qualityChanged}"
-        } finally { reconciling=false }
-    }
+    var pendingManualFull:Boolean=false;private set
     val engineReady get()=graph.engineReady
     init {
         refresh()
@@ -366,11 +352,11 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     fun finishSetup()=action {
         graph.preferences.boolean("onboarded",true);graph.preferences.boolean("auto",true);graph.scheduler.configure();graph.scheduler.checkSoon();tab("backup");message="自动备份已开启"
     }
-    fun start(ids:List<String>?=null,allowMobile:Boolean=false) {
+    fun start(ids:List<String>?=null,allowMobile:Boolean=false,full:Boolean=false) {
         if(settings.value.account.isEmpty()||loginRequired){navigate("connection");return}
-        if(settings.value.wifi&&!allowMobile&&!graph.backup.onWifi()){pendingManualIds=ids;sheet=if(ids!=null)"mobile-selected" else "mobile-all";return}
+        if(settings.value.wifi&&!allowMobile&&!graph.backup.onWifi()){pendingManualIds=ids;pendingManualFull=full;sheet=if(ids!=null)"mobile-selected" else "mobile-all";return}
         action {
-            val submission=graph.backup.enqueue(ids,allowMobile=allowMobile)
+            val submission=graph.backup.enqueue(ids,allowMobile=allowMobile,full=full)
             if(submission==null) {
                 val account=graph.preferences.get().account
                 if(graph.dao.pendingManual(account)>0){graph.scheduler.launchManual(allowMobile);message="正在启动待备份队列"}

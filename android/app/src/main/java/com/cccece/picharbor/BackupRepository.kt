@@ -17,18 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class BackupSubmission(val itemIds:List<String>,val created:Int,val reused:Int,val skippedBackedUp:Int=0)
 
-data class ReconcileSummary(
-    val checkedAt: Long,
-    val totalChecked: Int,
-    val present: Int,
-    val rekeyed: Int,
-    val missing: Int,
-    val trashed: Int,
-    val downgraded: Int,
-    val sizeMismatch: Int
-) {
-    val qualityChanged get() = downgraded + sizeMismatch
-    val invalidated get() = missing + trashed + downgraded + sizeMismatch
+object BackupEnqueuePolicy {
+    fun shouldSkipBackedUp(backedUp: Boolean, full: Boolean): Boolean = !full && backedUp
 }
 
 data class TransferProgress(val job:String="",val item:String="",val name:String="",val phase:String="",val bytes:Long=0,val total:Long=0,val speed:Long=0)
@@ -145,79 +135,6 @@ class BackupRepository(private val graph:AppGraph) {
             manager.getNetworkCapabilities(it)?.let{n->n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&n.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}==true
         }
     }
-    @Volatile
-    var lastReconcileSummary: ReconcileSummary? = null
-        private set
-
-    suspend fun reconcileMarks(onProgress: ((Int, Int) -> Unit)? = null): ReconcileSummary {
-        val account = graph.ensureAccount()
-        val records = graph.dao.backups(account)
-        val total = records.size
-        onProgress?.invoke(0, total)
-        if (records.isEmpty()) {
-            graph.engine.call("synchronize", JSONObject().put("full", false))
-            val empty = ReconcileSummary(System.currentTimeMillis(), 0, 0, 0, 0, 0, 0, 0)
-            lastReconcileSummary = empty
-            return empty
-        }
-        val marks = org.json.JSONArray()
-        for (record in records) {
-            val mark = JSONObject()
-                .put("id", record.mediaId)
-                .put("remote_key", record.remoteKey)
-                .put("size", if (record.size > 0L) record.size else 1L)
-                .put("paired_video", false)
-            if (record.sha1.length == 40 && record.sha256.length == 64 && record.size > 0L) {
-                mark.put("sha1", record.sha1).put("sha256", record.sha256)
-            }
-            marks.put(mark)
-        }
-        val response = graph.engine.call("reconcile_marks", JSONObject().put("marks", marks))
-        onProgress?.invoke(total, total)
-        val results = response.optJSONArray("results") ?: org.json.JSONArray()
-        if (account != graph.preferences.get().account) {
-            return ReconcileSummary(System.currentTimeMillis(), total, 0, 0, 0, 0, 0, 0)
-        }
-        val byId = records.associateBy { it.mediaId }
-        var present = 0; var rekeyed = 0; var missing = 0; var trashed = 0; var downgraded = 0; var sizeMismatch = 0
-        val confirmedAt = System.currentTimeMillis() / 1000
-        val evidence = ArrayList<CleanupEvidenceItem>()
-        for (i in 0 until results.length()) {
-            val row = results.getJSONObject(i)
-            val id = row.optString("id")
-            val verdict = row.optString("verdict")
-            val newKey = row.optString("remote_key")
-            val record = byId[id] ?: continue
-            when (verdict) {
-                "present" -> {
-                    present++
-                    graph.dao.latestDoneItem(account, record.mediaId)?.let {
-                        evidence += CleanupEvidenceItem(it.id, record.mediaId, true, confirmedAt)
-                    }
-                }
-                "present_new_key" -> {
-                    rekeyed++
-                    if (newKey.isNotBlank()) {
-                        graph.dao.putBackup(record.copy(remoteKey = newKey, verifiedAt = System.currentTimeMillis()))
-                    }
-                    graph.dao.latestDoneItem(account, record.mediaId)?.let {
-                        evidence += CleanupEvidenceItem(it.id, record.mediaId, true, confirmedAt)
-                    }
-                }
-                "missing" -> { missing++; graph.dao.invalidate(account, record.mediaId) }
-                "trashed" -> { trashed++; graph.dao.invalidate(account, record.mediaId) }
-                "downgraded" -> { downgraded++; graph.dao.invalidate(account, record.mediaId) }
-                "size_mismatch" -> { sizeMismatch++; graph.dao.invalidate(account, record.mediaId) }
-                else -> present++
-            }
-        }
-        lastCleanupEvidence = evidence
-        lastCleanupEvidenceAt = System.currentTimeMillis()
-        val summary = ReconcileSummary(System.currentTimeMillis(), total, present, rekeyed, missing, trashed, downgraded, sizeMismatch)
-        lastReconcileSummary = summary
-        return summary
-    }
-
     suspend fun reconcile() {
         val account=graph.ensureAccount()
         val records=graph.dao.backups(account)
@@ -263,7 +180,7 @@ class BackupRepository(private val graph:AppGraph) {
         val result=runCatching{graph.harborCore.decideCleanup(task,evidence)}.getOrNull()?:return false
         return result.optBoolean("eligible")
     }
-    suspend fun enqueue(ids:List<String>?=null,automatic:Boolean=false,allowMobile:Boolean=false):BackupSubmission?=enqueueLock.withLock {
+    suspend fun enqueue(ids:List<String>?=null,automatic:Boolean=false,allowMobile:Boolean=false,full:Boolean=false):BackupSubmission?=enqueueLock.withLock {
         if(graph.switching.value)throw EngineFailure("ACCOUNT_CHANGED")
         val settings=graph.preferences.get()
         if(settings.account.isEmpty())throw EngineFailure("LOGIN_REQUIRED")
@@ -289,7 +206,7 @@ class BackupRepository(private val graph:AppGraph) {
             }
             if(automatic && graph.dao.suppressed(settings.account,media.id,media.modified)>0)continue
             val partner=if(!media.video)LivePhotoPairing.findPair(media,allMedia) else null
-            if(LivePhotoPairing.backed(media,allMedia,known,settings.quality)) { skippedBackedUp++; continue }
+            if(BackupEnqueuePolicy.shouldSkipBackedUp(LivePhotoPairing.backed(media,allMedia,known,settings.quality), full)) { skippedBackedUp++; continue }
             if(!settings.includes(media)&&!(partner!=null&&!media.video&&settings.includesFolder(partner)))continue
             when(val decision=ScopePolicy.evaluate(graph.harborCore,settings,media,partner)) {
                 ScopePolicy.ScopeDecision.Included, is ScopePolicy.ScopeDecision.LocalFallback -> {

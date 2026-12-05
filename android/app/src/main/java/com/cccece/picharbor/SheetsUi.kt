@@ -195,7 +195,7 @@ fun HarborSheets(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit,onPickTre
                 }
                 mode.startsWith("mobile-")->{
                     LText("当前不是 Wi-Fi 连接。本次备份可能消耗移动流量，长期网络设置不会改变。")
-                    Button(onClick={val ids=vm.pendingManualIds;dismiss{vm.sheet="";vm.start(ids,true)}},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){LText("本次使用移动流量")}
+                    Button(onClick={val ids=vm.pendingManualIds;val full=vm.pendingManualFull;dismiss{vm.sheet="";vm.start(ids,true,full)}},enabled=!vm.busy,modifier=Modifier.fillMaxWidth()){LText("本次使用移动流量")}
                     TextButton(onClick={vm.sheet=""}){LText("等待 Wi-Fi")}
                 }
                 mode=="sd"->{
