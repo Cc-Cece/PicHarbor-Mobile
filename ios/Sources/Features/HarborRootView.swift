@@ -32,6 +32,13 @@ struct HarborRootView: View {
                         .accessibilityIdentifier("queue.recover")
                 }.frame(maxWidth: .infinity, alignment: .leading).padding().background(.regularMaterial)
             }
+            if model.reconciling {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(model.reconcileProcessed), total: Double(max(1, model.reconcileTotal)))
+                    Text(L10n.text("核对云端中… {0}/{1}", [String(model.reconcileProcessed), String(model.reconcileTotal)]))
+                        .font(.caption)
+                }.padding().background(.regularMaterial).accessibilityIdentifier("cloud.reconciling")
+            }
             if model.enqueueing {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: Double(model.enqueueProcessed), total: Double(max(1, model.enqueueTotal)))
@@ -107,7 +114,9 @@ struct BackupDashboard: View {
     @ObservedObject private var language = LanguagePreferences.shared
     @EnvironmentObject private var model: HarborModel
     @ObservedObject private var localScanner = LocalAvailabilityScanner.shared
-    @State private var confirm = false
+    @State private var confirmIncremental = false
+    @State private var fullReport: ReconcileReport?
+    @State private var confirmFull = false
     @State private var automaticSettings = false
     var body: some View {
         List {
@@ -159,8 +168,28 @@ struct BackupDashboard: View {
                 localScanner.scheduleScan(assets: model.library.assets, revision: rev)
             }
             Section {
-                Button { confirm = true } label: { Label(L10n.text("备份当前范围"), systemImage: "arrow.up.circle.fill").font(.headline) }
-                    .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
+                Button { confirmIncremental = true } label: {
+                    Label(L10n.text("开始增量备份"), systemImage: "arrow.up.circle.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.reconciling || model.recoveryRequired)
+                .accessibilityIdentifier("backup.incremental")
+                Button {
+                    Task {
+                        if let report = await model.reconcileCloudMarks() {
+                            fullReport = report
+                            confirmFull = true
+                        }
+                    }
+                } label: {
+                    Label(L10n.text("开始全量备份"), systemImage: "arrow.triangle.2.circlepath.circle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.reconciling || model.recoveryRequired)
+                .accessibilityIdentifier("backup.full")
                 NavigationLink { CloudFetchView() } label: { Label(L10n.text("拉取 iCloud 原图到本地"), systemImage: "icloud.and.arrow.down") }
                     .accessibilityIdentifier("cloudFetch.open")
                 NavigationLink { BackupScopeView() } label: { Label(L10n.text("备份范围"), systemImage: "rectangle.stack") }
@@ -181,18 +210,25 @@ struct BackupDashboard: View {
         }
         .navigationTitle(L10n.text("备份"))
         .navigationDestination(isPresented: $automaticSettings) { BackupScopeView(focusAutomatic: true) }
-        .confirmationDialog(L10n.text("确认备份范围与设置"), isPresented: $confirm, titleVisibility: .visible) {
-            Button(L10n.text("开始备份")) { Task { await model.enqueue(model.library.scope(model.settings)) } }
+        .confirmationDialog(L10n.text("开始增量备份"), isPresented: $confirmIncremental, titleVisibility: .visible) {
+            Button(L10n.text("开始增量备份")) { Task { await model.enqueue(model.library.scope(model.settings)) } }
             Button(L10n.text("取消"), role: .cancel) {}
         } message: {
             let scoped = model.library.scope(model.settings)
             let localCount = localScanner.localCount(in: scoped)
             let cloudCount = localScanner.cloudOnlyCount(in: scoped)
-            let base = L10n.text("{0} 项 · {1}\n{2} · {3}", [String(localCount), String(describing: model.settings.quality.title), String(describing: model.settings.live.title), String(describing: model.settings.edits.title)])
-            if cloudCount > 0 {
-                Text(base + "\n" + L10n.text("另有 {0} 项 iCloud 未下载，不在本次备份内", [String(cloudCount)]))
-            } else {
-                Text(base)
+            let skippedCount = model.scopedBackedUpCount(scoped)
+            Text(L10n.text("本地原图 {0} 项 · 将跳过已备份 {1} 项 · iCloud 未下载 {2} 项", [String(localCount), String(skippedCount), String(cloudCount)]))
+        }
+        .alert(L10n.text("开始全量备份"), isPresented: $confirmFull) {
+            Button(L10n.text("确认补传")) {
+                fullReport = nil
+                Task { await model.enqueue(model.library.scope(model.settings)) }
+            }
+            Button(L10n.text("取消"), role: .cancel) { fullReport = nil }
+        } message: {
+            if let report = fullReport {
+                Text(L10n.text("云端核对完成：已删除 {0} · 回收站 {1} · 画质变更 {2}。确认后将补传缺失及未备份项目；取消则仅保留核对结果。", [String(report.missingCount), String(report.trashedCount), String(report.qualityChangedCount)]))
             }
         }
     }

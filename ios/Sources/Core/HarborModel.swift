@@ -40,6 +40,10 @@ final class HarborModel: ObservableObject {
     @Published private(set) var enqueueing = false
     @Published private(set) var enqueueProcessed = 0
     @Published private(set) var enqueueTotal = 0
+    @Published private(set) var reconciling = false
+    @Published private(set) var reconcileProcessed = 0
+    @Published private(set) var reconcileTotal = 0
+    @Published private(set) var lastReconcileReport: ReconcileReport?
     private var stopEnqueue = false
     private var progressTimes: [String: Date] = [:]
     @Published private(set) var transferProgress: [String: Double] = [:]
@@ -397,6 +401,10 @@ final class HarborModel: ObservableObject {
         let previousError = lookupJob(value.id)?.error ?? ""
         let previousAttempts = lookupJob(value.id)?.attempts ?? 0
         var value = value; value.updated = Date()
+        if value.state == .completed && (value.remoteKey ?? "").isEmpty {
+            value.remoteKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+                ?? value.resources.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+        }
         value.recovery = recoveryBudget ?? lookupJob(value.id)?.recovery ?? value.recovery
         let previousEvents = value.recovery?.events ?? []
         value.observeRecoveryProgress()
@@ -423,7 +431,11 @@ final class HarborModel: ObservableObject {
             var updated = jobs
             for offset in chunk.indices {
                 let proposed = chunk[offset]
-                let value = QueueScaling.reconcile(proposed, current: lookupJob(proposed.id), intent: intent)
+                var value = QueueScaling.reconcile(proposed, current: lookupJob(proposed.id), intent: intent)
+                if value.state == .completed && (value.remoteKey ?? "").isEmpty {
+                    value.remoteKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+                        ?? value.resources.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+                }
                 if let index = jobPositions[value.id] { updated[index] = value }
                 else { updated.append(value) }
                 chunk[offset] = value
@@ -446,6 +458,95 @@ final class HarborModel: ObservableObject {
         lastArchiveSweep = .distantPast
         savedWifiOnly = settings.wifiOnly
         completedAssets.reset(account: account); assetStates = [:]; updateAssetStates(jobs); refreshRecovery()
+        let reports = try await store.load(StoredReconcileReport.self, kind: "reconcile_report")
+        lastReconcileReport = reports.first(where: { $0.account == account })?.report
+    }
+    struct StoredReconcileReport: Codable { var account: String; var report: ReconcileReport }
+    func scopedBackedUpCount(_ assets: [PHAsset]) -> Int {
+        guard !account.isEmpty else { return 0 }
+        let policy = settings.mediaPolicy
+        var backed = Set<String>()
+        for job in jobs where job.account == account && job.state == .completed {
+            backed.insert(job.dedupKey)
+        }
+        var count = 0
+        for asset in assets {
+            let key = "\(account)|\(asset.localIdentifier)|\(PhotoLibrary.stamp(asset))|\(policy)"
+            if backed.contains(key) { count += 1 }
+        }
+        return count
+    }
+    func reconcileCloudMarks() async -> ReconcileReport? {
+        guard initialized, !account.isEmpty, !storageFailed, !switching, !reconciling, let store else {
+            if account.isEmpty { notice = L10n.text("请先连接 Google 账号。") }
+            return nil
+        }
+        let targetAccount = account
+        let completed = jobs.filter { $0.account == targetAccount && $0.state == .completed }
+        reconciling = true; reconcileProcessed = 0; reconcileTotal = completed.count
+        defer { reconciling = false }
+        var allVerdicts: [ReconcileVerdict] = []
+        let batchSize = 200
+        do {
+            if completed.isEmpty {
+                _ = try await engine.invoke("sync_cloud", ["account": targetAccount])
+            } else {
+                for start in stride(from: 0, to: completed.count, by: batchSize) {
+                    guard account == targetAccount, !switching, !Task.isCancelled else { return nil }
+                    let slice = completed[start..<min(start + batchSize, completed.count)]
+                    var marks: [[String: Any]] = []
+                    marks.reserveCapacity(slice.count)
+                    for job in slice {
+                        let primary = job.resources.first
+                        let key = job.remoteKey ?? job.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey ?? primary?.remoteKey ?? ""
+                        var mark: [String: Any] = ["id": job.id, "remote_key": key]
+                        let size = Int(primary?.size ?? 0)
+                        if let primary, !primary.sha1.isEmpty, !primary.sha256.isEmpty, primary.size > 0 {
+                            mark["sha1"] = primary.sha1
+                            mark["sha256"] = primary.sha256
+                            mark["size"] = size
+                        } else if size > 0 {
+                            mark["size"] = size
+                        } else {
+                            mark["size"] = 1
+                        }
+                        let isPairedLive = job.isLive && job.settings.live != .motion
+                        if isPairedLive, let vid = job.resources.first(where: { $0.role.hasSuffix(".pairedVideo") }), !vid.sha1.isEmpty, !vid.sha256.isEmpty, vid.size > 0 {
+                            mark["paired_video"] = true
+                            mark["video"] = ["sha1": vid.sha1, "sha256": vid.sha256, "size": Int(vid.size)]
+                        } else {
+                            mark["paired_video"] = false
+                        }
+                        marks.append(mark)
+                    }
+                    let response = try await engine.invoke("reconcile_marks", ["account": targetAccount, "marks": marks])
+                    if let rawResults = response["results"] as? [[String: Any]] {
+                        for item in rawResults {
+                            guard let id = item["id"] as? String, let verdict = item["verdict"] as? String else { continue }
+                            let rkey = item["remote_key"] as? String ?? ""
+                            let detail = item["detail"] as? String ?? ""
+                            allVerdicts.append(ReconcileVerdict(id: id, verdict: verdict, remoteKey: rkey, detail: detail))
+                        }
+                    }
+                    reconcileProcessed = min(start + batchSize, completed.count)
+                    await Task.yield()
+                }
+            }
+            let outcome = CloudReconciler.apply(verdicts: allVerdicts, to: jobs, account: targetAccount)
+            if !outcome.changedJobs.isEmpty {
+                jobs = outcome.updatedJobs
+                try await store.saveJobs(outcome.changedJobs)
+                completedAssets.rebuild(from: jobs, account: targetAccount)
+                assetStates = [:]
+                updateAssetStates(jobs)
+            }
+            lastReconcileReport = outcome.report
+            try await store.save(StoredReconcileReport(account: targetAccount, report: outcome.report), kind: "reconcile_report", id: targetAccount, revision: Int64(Date().timeIntervalSince1970))
+            return outcome.report
+        } catch {
+            notice = error.localizedDescription
+            return nil
+        }
     }
     private func updateAssetStates(_ values: [BackupJob]) {
         objectWillChange.send()

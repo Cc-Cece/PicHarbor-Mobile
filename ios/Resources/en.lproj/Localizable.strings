@@ -49,6 +49,7 @@
 "上次传输中断" = "Previous upload interrupted";
 "上次传输被中断；重新选择同一照片可查重并重试。" = "The previous upload was interrupted. Select the same photo to check and retry.";
 "上次成功更新" = "Last Successful Update";
+"上次核对 {0} · 失效 {1}（已删除 {2} / 回收站 {3} / 画质变更 {4}）" = "Last check {0} · Invalidated {1} (Deleted {2} / Trashed {3} / Quality changed {4})";
 "下次尝试" = "Next attempt";
 "下次连接需要重新扫码配对，已发送的文件会保留。" = "Scan and pair again next time. Files already sent will be kept.";
 "下载原件并读取大小" = "Download originals and read size";
@@ -82,6 +83,7 @@
 "云端已存在 · 已查重" = "Already saved in the cloud";
 "云端暂未按内容哈希确认，请稍后重新核验。" = "The cloud content has not been confirmed yet. Check again later.";
 "云端未找到相同内容，原件会保留。" = "No matching cloud content was found. Your local original is kept.";
+"云端核对完成：已删除 {0} · 回收站 {1} · 画质变更 {2}。确认后将补传缺失及未备份项目；取消则仅保留核对结果。" = "Cloud check finished: Deleted {0} · Trashed {1} · Quality changed {2}. Confirm to upload missing and unbacked items; cancel to keep the check results.";
 "云端状态证据已过期，请重新检查。" = "The cloud check expired. Check again.";
 "云端确认" = "Cloud confirmation";
 "云端确认等待较久，已暂停检查。请稍后重新检查。" = "Cloud confirmation is taking too long. Checks are paused; try again later.";
@@ -437,7 +439,9 @@
 "开启后，不再等待动态效果的完整验证，请先自行确认 Google 相册中的 Live Photo 正常。其他已开启的清理检查仍会执行。" = "This skips full verification of the Live Photo effect. First check that the Live Photo works in Google Photos. Other enabled cleanup checks still apply.";
 "开启自动备份" = "Enable automatic backup";
 "开始严格核验" = "Strict checking started";
+"开始全量备份" = "Start Full Backup";
 "开始发送" = "Start sending";
+"开始增量备份" = "Start Incremental Backup";
 "开始备份" = "Start backup";
 "开始备份 {0} 项" = "Start backup ({0})";
 "开始拉取 iCloud 原图到本地" = "Fetch iCloud Originals to Device";
@@ -608,6 +612,7 @@
 "未连接" = "Not connected";
 "本地" = "Local";
 "本地原图" = "Local Originals";
+"本地原图 {0} 项 · 将跳过已备份 {1} 项 · iCloud 未下载 {2} 项" = "Local originals: {0} · Will skip backed up: {1} · iCloud not downloaded: {2}";
 "本地原图状态" = "Local Original Status";
 "本地待上传" = "Local Queued";
 "本地文件" = "Local File";
@@ -624,6 +629,9 @@
 "查询超时（秒）" = "Query timeout (seconds)";
 "查重与申请上传" = "Check for duplicates and prepare upload";
 "标准" = "Standard";
+"核对云端" = "Reconcile Cloud";
+"核对云端中… {0}/{1}" = "Reconciling cloud… {0}/{1}";
+"核对完成：已删除 {0} · 回收站 {1} · 画质变更 {2}" = "Reconcile finished: Deleted {0} · Trashed {1} · Quality changed {2}";
 "核对并请求删除" = "Check and request deletion";
 "核验结果" = "Verification result";
 "核验通过，可以清理" = "Verified · Ready to remove";
@@ -776,6 +784,7 @@
 "确认备份范围与设置" = "Confirm scope and settings";
 "确认文字不匹配，策略未改变。" = "Confirmation text does not match. Settings unchanged.";
 "确认范围与设置" = "Confirm scope and settings";
+"确认补传" = "Upload Missing";
 "确认记录" = "Confirmation history";
 "确认降低" = "Reduce verification";
 "移除" = "Remove";

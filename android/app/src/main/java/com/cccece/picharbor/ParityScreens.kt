@@ -269,7 +269,9 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
             }
         }
         ProductSection {
-            ProductAction("备份当前范围",Icons.Outlined.Upload,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&vm.engineReady,onClick={confirm=true})
+            ProductAction("开始增量备份",Icons.Outlined.Upload,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&!vm.reconciling&&vm.engineReady,onClick={confirm=true})
+            SettingsRow("开始全量备份",icon=Icons.Outlined.Refresh,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&!vm.reconciling&&vm.engineReady,onClick={vm.reconcileCloud(forFullBackup=true)})
+            if(vm.reconciling)Helper("核对云端中… ${vm.reconcileProcessed}/${vm.reconcileTotal}")
             SettingsRow("备份范围",icon=Icons.Outlined.Folder,onClick={vm.navigate("folders")})
             SettingsRow("备份偏好",icon=Icons.Outlined.Tune,onClick={vm.navigate("preferences")})
         }
@@ -282,13 +284,29 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
         }
         if(!vm.engineReady)Helper("应用初始化尚未完成。请检查运行环境后重试。")
     }
-    if(confirm)BackupConfirmation(vm,data,"确认备份范围与设置",data.scope.size,{confirm=false}){confirm=false;vm.start()}
+    if(confirm)BackupConfirmation(vm,data,"开始增量备份",data.scope.size,{confirm=false}){confirm=false;vm.start()}
+    vm.pendingFullReconcile?.let { report ->
+        AlertDialog(
+            onDismissRequest={vm.dismissFullReconcile()},
+            title={LText("开始全量备份")},
+            text={LText("云端核对完成：已删除 ${report.missing} · 回收站 ${report.trashed} · 画质变更 ${report.qualityChanged}。确认后将补传缺失及未备份项目；取消则仅保留核对结果。")},
+            confirmButton={TextButton(onClick={vm.dismissFullReconcile();vm.start()},enabled=!vm.busy){LText("确认补传")}},
+            dismissButton={TextButton(onClick={vm.dismissFullReconcile()}){LText("取消")}}
+        )
+    }
 }
 
 @Composable
 fun SettingsScreen(vm:HarborViewModel,data:HarborUiData) {
     val s=data.settings
     ProductPage("备份偏好",vm) {
+        ProductSection {
+            val report=vm.lastReconcileSummary
+            val subtitle=if(vm.reconciling)"核对云端中… ${vm.reconcileProcessed}/${vm.reconcileTotal}"
+                else if(report!=null)"失效 ${report.invalidated}（已删除 ${report.missing} / 回收站 ${report.trashed} / 画质变更 ${report.qualityChanged}）"
+                else ""
+            SettingsRow("核对云端",subtitle,enabled=s.account.isNotEmpty()&&!vm.busy&&!vm.reconciling&&vm.engineReady,onClick={vm.reconcileCloud(forFullBackup=false)})
+        }
         ProductSection {ProductPicker("并发模式",s.pipelineMode,listOf("automatic" to "自动","custom" to "自定义"),!vm.busy,description="自动模式根据设备资源调整，自定义参数可在高级配置中设置。"){vm.setString("pipelineMode",it)};if(s.pipelineMode=="custom")SettingsRow("高级配置",onClick={vm.navigate("pipeline")})}
         ProductSection("上传画质") {ProductPicker("上传画质",s.quality,listOf("original" to "原始画质（不占用配额）","saver" to "节省空间（不占用配额）","quota" to "原始画质（占用配额）"),!vm.busy,description="元信息会随文件上传，云端处理可能调整部分信息。节省空间由设备或 Google 相册处理，不使用第三方图片处理服务。此处仅选择上传方式，实际配额占用以 Google 相册显示为准。大量备份前，建议先少量测试。",optionDescriptions=mapOf("original" to "保留原始清晰度，使用当前免配额上传方式","quota" to "使用 Google 账号存储空间","saver" to "可能压缩照片和视频")){vm.setString("quality",it)}}
         ProductSection("Live Photo 备份方式") {

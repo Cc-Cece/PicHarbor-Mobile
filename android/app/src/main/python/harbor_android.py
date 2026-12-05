@@ -669,6 +669,14 @@ class MobileService:
                         self.synchronize(callback, values.get("full", False))
                     result = {}
                 elif action == "reconcile": result = self.reconcile(values,callback)
+                elif action in ("reconcile_marks", "claim_hashes"):
+                    from types import SimpleNamespace
+                    from gpmc.protocol import Protocol, LibrarySnapshotCache
+                    cache = getattr(self, "_protocol_cache", None)
+                    if cache is None:
+                        cache = LibrarySnapshotCache()
+                        self._protocol_cache = cache
+                    result = Protocol(SimpleNamespace(api=self.client.api, staging=self.home), snapshot_cache=cache).dispatch(action, values)
                 elif action == "albums": result = {"albums": self.albums(callback)}
                 elif action == "sync_album":
                     self.check(callback)

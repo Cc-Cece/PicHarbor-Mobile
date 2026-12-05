@@ -81,7 +81,7 @@ class Engine(private val context:Context) {
                 proxy.recordOutcome(code,proxyToken)
                 throw EngineFailure(code,result.optJSONObject("_metrics"))
             }
-            if(action in setOf("process","process_pair","connect","albums","sync_album","reconcile","synchronize","account_profile"))
+            if(action in setOf("process","process_pair","connect","albums","sync_album","reconcile","reconcile_marks","claim_hashes","synchronize","account_profile"))
                 proxy.recordOutcome(result.optString("error").takeIf{it.isNotBlank()},proxyToken)
             outcome="success"
             Diagnostics.event("engine.result",diagnostic,JSONObject().put("state",result.optString("state")).put("code",result.optString("error")))

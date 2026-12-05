@@ -102,6 +102,21 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     var permissionRevision by mutableIntStateOf(0);private set
     var albumChoices by mutableStateOf(listOf<Pair<String,String>>());private set
     var pendingManualIds:List<String>?=null;private set
+    var reconciling by mutableStateOf(false);private set
+    var reconcileProcessed by mutableIntStateOf(0);private set
+    var reconcileTotal by mutableIntStateOf(0);private set
+    var lastReconcileSummary by mutableStateOf<ReconcileSummary?>(null);private set
+    var pendingFullReconcile by mutableStateOf<ReconcileSummary?>(null);private set
+    fun dismissFullReconcile(){pendingFullReconcile=null}
+    fun reconcileCloud(forFullBackup:Boolean=false)=action {
+        reconciling=true;reconcileProcessed=0;reconcileTotal=0
+        try {
+            val summary=graph.backup.reconcileMarks{done,total->reconcileProcessed=done;reconcileTotal=total}
+            lastReconcileSummary=summary
+            if(forFullBackup)pendingFullReconcile=summary
+            else message="核对完成：已删除 ${summary.missing} · 回收站 ${summary.trashed} · 画质变更 ${summary.qualityChanged}"
+        } finally { reconciling=false }
+    }
     val engineReady get()=graph.engineReady
     init {
         refresh()
