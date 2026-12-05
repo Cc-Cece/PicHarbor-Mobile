@@ -1011,6 +1011,7 @@
 "通过已有配对查询" = "Found existing pairing";
 "部分原件未能发送，可重新发起重试。" = "Some originals could not be sent. Start again to retry.";
 "部分原件未能发送，请检查权限及云端原件设置后重试。" = "Some originals could not be sent. Check access and cloud-original settings, then retry.";
+"部分选择" = "Partially selected";
 "配对信息" = "Pairing details";
 "配对已失效" = "Pairing Expired";
 "配对已失效，请重新扫码配对。" = "Pairing is no longer valid. Scan the QR code again to pair.";

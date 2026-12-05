@@ -82,22 +82,54 @@ struct LibraryView: View {
                 }
                 if selecting {
                     let visibleIDs = Set(assets.map(\.localIdentifier))
-                    let allVisibleSelected = !visibleIDs.isEmpty && visibleIDs.isSubset(of: selected)
+                    let visibleSelectedCount = visibleIDs.intersection(selected).count
+                    let visibleTotal = visibleIDs.count
+                    let allVisibleSelected = visibleTotal > 0 && visibleSelectedCount == visibleTotal
+                    let partiallySelected = visibleSelectedCount > 0 && !allVisibleSelected
                     HStack(spacing: 8) {
-                        Text(L10n.text("已选择 {0} 项", [String(describing: selected.count)]))
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Button(allVisibleSelected ? L10n.text("取消全选") : L10n.text("全选")) {
-                            if allVisibleSelected {
-                                selected.subtract(visibleIDs)
-                            } else {
-                                selected.formUnion(visibleIDs)
+                        HStack(spacing: 2) {
+                            Button {
+                                if allVisibleSelected {
+                                    selected.subtract(visibleIDs)
+                                } else {
+                                    selected.formUnion(visibleIDs)
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(allVisibleSelected || partiallySelected ? Color(uiColor: .systemBlue) : Color.black.opacity(0.35))
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(
+                                                    allVisibleSelected || partiallySelected ? Color.white : Color.white.opacity(0.95),
+                                                    lineWidth: allVisibleSelected || partiallySelected ? 1.5 : 1.8
+                                                )
+                                        )
+                                        .frame(width: 24, height: 24)
+                                        .shadow(color: .black.opacity(0.45), radius: 2, x: 0, y: 1)
+                                    if allVisibleSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(.white)
+                                    } else if partiallySelected {
+                                        Image(systemName: "minus")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .opacity(visibleIDs.isEmpty ? 0.4 : 1)
+                            .disabled(visibleIDs.isEmpty)
+                            .accessibilityLabel(allVisibleSelected ? L10n.text("取消全选") : L10n.text("全选"))
+                            .accessibilityValue(partiallySelected ? L10n.text("部分选择") : "")
+                            .accessibilityIdentifier("library.selectAll")
+                            Text("\(visibleSelectedCount)/\(visibleTotal)")
+                                .font(.subheadline.monospacedDigit())
+                                .lineLimit(1)
                         }
-                        .font(.subheadline)
-                        .buttonStyle(.borderless)
-                        .disabled(visibleIDs.isEmpty)
-                        .accessibilityIdentifier("library.selectAll")
                         Spacer(minLength: 4)
                         Button(L10n.text("拉取"), systemImage: "icloud.and.arrow.down") {
                             let picked = model.library.assets.filter { selected.contains($0.localIdentifier) }
@@ -115,7 +147,7 @@ struct LibraryView: View {
                             .accessibilityIdentifier("library.backup")
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 6)
                     .background(.bar)
                 }
             } else {
