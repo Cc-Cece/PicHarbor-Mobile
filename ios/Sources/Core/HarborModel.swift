@@ -204,7 +204,9 @@ final class HarborModel: ObservableObject {
         activityCache[key] = result; return result
     }
     var activeCount: Int { visibleJobs.filter { $0.state.active || $0.state == .queued }.count }
-    var completedCount: Int { max(completedAssets.count, visibleJobs.filter { $0.state == .completed }.count) }
+    var completedCount: Int {
+        BackupDerivedState.completedCount(completedAssets: completedAssets, visibleJobs: visibleJobs, account: account)
+    }
     func loadMoreCompletedHistory(limit: Int = 100) async {
         guard let store, initialized, !storageFailed else { return }
         do {
@@ -212,7 +214,7 @@ final class HarborModel: ObservableObject {
             guard !page.isEmpty else { return }
             completedHistoryOffset += page.count
             let unseen = page.filter { jobPositions[$0.id] == nil }
-            if !unseen.isEmpty { appendJobs(unseen) }
+            if !unseen.isEmpty { appendJobs(unseen); updateAssetStates(unseen) }
         } catch { fatalStorage(error) }
     }
     func activityJobs(archived: Bool) -> [BackupJob] { visibleJobs.filter { ($0.archivedAt != nil) == archived } }
@@ -334,7 +336,7 @@ final class HarborModel: ObservableObject {
             jobs = try await repository.loadActiveAndRecentJobs(recentCompletedLimit: 200)
             completedHistoryOffset = jobs.filter { $0.state == .completed }.count
             rebuildJobPositions()
-            updateAssetStates(jobs)
+            rebuildDerivedBackupState()
             mappings = try await repository.load(AlbumMapping.self, kind: "album")
             assetIndex = Dictionary(uniqueKeysWithValues: try await repository.load(AssetSnapshot.self, kind: "asset").map { ($0.id, $0) })
             do { accounts = try KeychainStore.accounts(); credentialStorageAvailable = true }
@@ -510,12 +512,7 @@ final class HarborModel: ObservableObject {
         rateTracker = TransferRateTracker(); uploadWorkload = nil; transferProgress = [:]; progressTimes = [:]
         lastArchiveSweep = .distantPast
         savedWifiOnly = settings.wifiOnly
-        completedAssets.rebuild(from: jobs, marks: Array(completedMarks.values), account: account)
-        assetStates = [:]
-        for mark in completedMarks.values where mark.account == account {
-            assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: mark.skippedExisting, liveWarning: mark.liveWarning)
-        }
-        updateAssetStates(jobs); refreshRecovery()
+        rebuildDerivedBackupState(); refreshRecovery()
     }
     func scopedBackedUpCount(_ assets: [PHAsset]) -> Int {
         guard !account.isEmpty else { return 0 }
@@ -539,14 +536,19 @@ final class HarborModel: ObservableObject {
         completedMarks[mark.dedupKey] = mark
         try? await store.saveCompletedMarks([mark])
     }
+    private func rebuildDerivedBackupState() {
+        objectWillChange.send()
+        BackupDerivedState.rebuild(
+            completedAssets: &completedAssets,
+            assetStates: &assetStates,
+            jobs: jobs,
+            marks: Array(completedMarks.values),
+            account: account
+        )
+    }
     private func updateAssetStates(_ values: [BackupJob]) {
         objectWillChange.send()
-        completedAssets.include(values, account: account)
-        for job in values where job.account == account && job.activityHidden != true {
-            if assetStates[job.assetID] == nil || job.created >= assetStates[job.assetID]!.created {
-                assetStates[job.assetID] = AssetBackupState(account: job.account, revision: job.assetRevision, state: job.state, created: job.created, skipped: job.skippedExisting, liveWarning: job.hasLiveWarning)
-            }
-        }
+        BackupDerivedState.applyJobs(values, completedAssets: &completedAssets, assetStates: &assetStates, account: account)
     }
     struct AccountSettings: Codable { var account: String; var settings: BackupSettings; var generation: Int64? }
     func restorePreferenceDefaults() async {
@@ -850,9 +852,10 @@ final class HarborModel: ObservableObject {
                 try await store.saveCompletedMarks(outcome.claimedMarks)
                 for mark in outcome.claimedMarks {
                     completedMarks[mark.dedupKey] = mark
-                    assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: true, liveWarning: false)
                 }
-                completedAssets.include(marks: outcome.claimedMarks, account: targetAccount)
+                if account == targetAccount {
+                    BackupDerivedState.applyMarks(outcome.claimedMarks, completedAssets: &completedAssets, assetStates: &assetStates, account: targetAccount)
+                }
                 objectWillChange.send()
             }
             claimMatched = outcome.claimedMarks.count
@@ -1951,7 +1954,7 @@ final class HarborModel: ObservableObject {
         // copies are reconciled to cancelled+hidden inside
         // persistBatch; mirror the same end state here.)
         for var job in changes { job.removeFromActivity(); await coreAdapter.mirrorNativeState(job) }
-        completedAssets.reset(account: account); assetStates = [:]; updateAssetStates(jobs)
+        rebuildDerivedBackupState()
         await collectFinishedStaging()
     }
     /// Legacy-migration preview (stage-2, code-ready only). Reads old

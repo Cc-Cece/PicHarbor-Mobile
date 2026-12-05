@@ -78,7 +78,7 @@ enum BackupOrigin: String, Codable, CaseIterable {
     case manual, automatic
     var title: String { self == .manual ? L10n.text("手动备份") : L10n.text("自动备份") }
 }
-struct AssetBackupState {
+struct AssetBackupState: Equatable {
     var account: String
     var revision: String
     var state: JobState
@@ -147,6 +147,95 @@ struct CompletedAssetIndex {
     }
     func containsAssetID(_ assetID: String, account: String) -> Bool {
         !account.isEmpty && account == self.account && assetIDs.contains(assetID)
+    }
+}
+
+enum BackupDerivedState {
+    static func applyMarks(
+        _ marks: [CompletedMark],
+        completedAssets: inout CompletedAssetIndex,
+        assetStates: inout [String: AssetBackupState],
+        account: String
+    ) {
+        completedAssets.include(marks: marks, account: account)
+        guard !account.isEmpty else { return }
+        for mark in marks where mark.account == account {
+            let candidate = AssetBackupState(
+                account: mark.account,
+                revision: mark.assetRevision,
+                state: .completed,
+                created: mark.completedAt,
+                skipped: mark.skippedExisting,
+                liveWarning: mark.liveWarning
+            )
+            if let existing = assetStates[mark.assetID], existing.account == account {
+                if existing.state != .completed || candidate.created >= existing.created {
+                    assetStates[mark.assetID] = candidate
+                }
+            } else {
+                assetStates[mark.assetID] = candidate
+            }
+        }
+    }
+
+    static func applyJobs(
+        _ values: [BackupJob],
+        completedAssets: inout CompletedAssetIndex,
+        assetStates: inout [String: AssetBackupState],
+        account: String
+    ) {
+        completedAssets.include(values, account: account)
+        for job in values where job.account == account && job.activityHidden != true {
+            let timestamp = job.state == .completed ? (job.completedAt ?? job.created) : job.created
+            let candidate = AssetBackupState(
+                account: job.account,
+                revision: job.assetRevision,
+                state: job.state,
+                created: timestamp,
+                skipped: job.skippedExisting,
+                liveWarning: job.hasLiveWarning
+            )
+            if let existing = assetStates[job.assetID], existing.account == account {
+                if existing.state == .completed {
+                    if job.state == .completed && candidate.created >= existing.created {
+                        assetStates[job.assetID] = candidate
+                    }
+                } else if job.state == .completed || candidate.created >= existing.created {
+                    assetStates[job.assetID] = candidate
+                }
+            } else {
+                assetStates[job.assetID] = candidate
+            }
+        }
+    }
+
+    static func rebuild(
+        completedAssets: inout CompletedAssetIndex,
+        assetStates: inout [String: AssetBackupState],
+        jobs: [BackupJob],
+        marks: [CompletedMark],
+        account: String
+    ) {
+        let sameAccount = !account.isEmpty && completedAssets.account == account
+        let previousCount = sameAccount ? completedAssets.count : 0
+        completedAssets.rebuild(from: jobs, marks: marks, account: account)
+        assetStates = [:]
+        applyMarks(marks, completedAssets: &completedAssets, assetStates: &assetStates, account: account)
+        applyJobs(jobs, completedAssets: &completedAssets, assetStates: &assetStates, account: account)
+        if sameAccount {
+            assert(completedAssets.count >= previousCount, "completedAssets count regressed for account \(account): \(previousCount) -> \(completedAssets.count)")
+        }
+    }
+
+    static func completedCount(
+        completedAssets: CompletedAssetIndex,
+        visibleJobs: [BackupJob],
+        account: String
+    ) -> Int {
+        if account.isEmpty {
+            return Set(visibleJobs.filter { $0.state == .completed }.map(\.assetID)).count
+        }
+        return completedAssets.count
     }
 }
 struct MediaResource: Codable, Identifiable, Equatable {
