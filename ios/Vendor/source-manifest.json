@@ -77,10 +77,6 @@
       "sha256": "93901b94770025d3178d57ef7566540558e7324115ed1255eaf17321bd2e8298"
     },
     {
-      "path": "gpmc/NOTICE.md",
-      "sha256": "a6a186cd6229d0cf28d24587676aa7c6016e04e4244791bf35eafe2048a38d9d"
-    },
-    {
       "path": "gpmc/__init__.py",
       "sha256": "00c357d41820c1c00fb2f7beec0a1461ee6f88635ac4b7bbb82076841107e0c7"
     },
@@ -189,12 +185,16 @@
       "sha256": "875d6b9fa9fad480d87ab45dea4f6f8ad50a08ec9dda11ede46ee543e1d8fe17"
     },
     {
+      "path": "gpmc/NOTICE.md",
+      "sha256": "a6a186cd6229d0cf28d24587676aa7c6016e04e4244791bf35eafe2048a38d9d"
+    },
+    {
       "path": "gpmc/pipeline_policy.py",
       "sha256": "eebcd315af4a0acf4865f97226c614d56475cf1af791ee26beda065db0906d89"
     },
     {
       "path": "gpmc/protocol.py",
-      "sha256": "ec1647c4d24d1db6412bdbbf6f3d7d5fbdad63bfada9ab71c39d58a8e11d14b1"
+      "sha256": "a1fed3ce30d97357f891bafbe0da4f3e3d6f3486059cea2af44ba2e7f560d0f2"
     },
     {
       "path": "gpmc/proxy_selection.py",
