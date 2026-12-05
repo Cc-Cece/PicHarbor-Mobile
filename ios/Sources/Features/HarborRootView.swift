@@ -42,13 +42,6 @@ struct HarborRootView: View {
                     }.font(.caption)
                 }.padding().background(.regularMaterial).accessibilityIdentifier("cloud.claiming")
             }
-            if model.reconciling {
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(value: Double(model.reconcileProcessed), total: Double(max(1, model.reconcileTotal)))
-                    Text(L10n.text("核对云端中… {0}/{1}", [String(model.reconcileProcessed), String(model.reconcileTotal)]))
-                        .font(.caption)
-                }.padding().background(.regularMaterial).accessibilityIdentifier("cloud.reconciling")
-            }
             if model.enqueueing {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: Double(model.enqueueProcessed), total: Double(max(1, model.enqueueTotal)))
@@ -125,8 +118,7 @@ struct BackupDashboard: View {
     @EnvironmentObject private var model: HarborModel
     @ObservedObject private var localScanner = LocalAvailabilityScanner.shared
     @State private var confirmIncremental = false
-    @State private var fullReport: ReconcileReport?
-    @State private var confirmFull = false
+    @State private var confirmFullBackup = false
     @State private var automaticSettings = false
     var body: some View {
         List {
@@ -197,21 +189,14 @@ struct BackupDashboard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.reconciling || model.recoveryRequired)
+                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.incremental")
-                Button {
-                    Task {
-                        if let report = await model.reconcileCloudMarks() {
-                            fullReport = report
-                            confirmFull = true
-                        }
-                    }
-                } label: {
+                Button { confirmFullBackup = true } label: {
                     Label(L10n.text("开始全量备份"), systemImage: "arrow.triangle.2.circlepath.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
-                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.reconciling || model.recoveryRequired)
+                .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.full")
                 NavigationLink { CloudFetchView() } label: { Label(L10n.text("拉取 iCloud 原图到本地"), systemImage: "icloud.and.arrow.down") }
                     .accessibilityIdentifier("cloudFetch.open")
@@ -243,16 +228,14 @@ struct BackupDashboard: View {
             let skippedCount = model.scopedBackedUpCount(scoped)
             Text(L10n.text("本地原图 {0} 项 · 将跳过已备份 {1} 项 · iCloud 未下载 {2} 项", [String(localCount), String(skippedCount), String(cloudCount)]))
         }
-        .alert(L10n.text("开始全量备份"), isPresented: $confirmFull) {
-            Button(L10n.text("确认补传")) {
-                fullReport = nil
-                Task { await model.enqueue(model.library.scope(model.settings)) }
-            }
-            Button(L10n.text("取消"), role: .cancel) { fullReport = nil }
+        .confirmationDialog(L10n.text("开始全量备份"), isPresented: $confirmFullBackup, titleVisibility: .visible) {
+            Button(L10n.text("开始全量备份")) { Task { await model.enqueue(model.library.scope(model.settings), force: true) } }
+            Button(L10n.text("取消"), role: .cancel) {}
         } message: {
-            if let report = fullReport {
-                Text(L10n.text("云端核对完成：已删除 {0} · 回收站 {1} · 画质变更 {2}。确认后将补传缺失及未备份项目；取消则仅保留核对结果。", [String(report.missingCount), String(report.trashedCount), String(report.qualityChangedCount)]))
-            }
+            let scoped = model.library.scope(model.settings)
+            let localCount = localScanner.localCount(in: scoped)
+            let cloudCount = localScanner.cloudOnlyCount(in: scoped)
+            Text(L10n.text("将逐项核对云端并补备份缺失（本地原图 {0} 项 · iCloud 未下载 {1} 项）", [String(localCount), String(cloudCount)]))
         }
     }
     private func metric(_ title: String, _ value: Int) -> some View {

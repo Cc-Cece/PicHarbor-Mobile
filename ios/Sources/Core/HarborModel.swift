@@ -434,9 +434,12 @@ final class HarborModel: ObservableObject {
         let previousError = lookupJob(value.id)?.error ?? ""
         let previousAttempts = lookupJob(value.id)?.attempts ?? 0
         var value = value; value.updated = Date()
-        if value.state == .completed && (value.remoteKey ?? "").isEmpty {
-            value.remoteKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+        if value.state == .completed {
+            let confirmedKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
                 ?? value.resources.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+            if let confirmedKey, !confirmedKey.isEmpty {
+                value.remoteKey = confirmedKey
+            }
         }
         value.recovery = recoveryBudget ?? lookupJob(value.id)?.recovery ?? value.recovery
         let previousEvents = value.recovery?.events ?? []
@@ -448,7 +451,10 @@ final class HarborModel: ObservableObject {
         updateAssetStates([value])
         do {
             try await store.save(value, kind: "job", id: value.id, revision: value.generation ?? 0)
-            if let mark = CompletedMark.from(value) {
+            if var mark = CompletedMark.from(value) {
+                if let existing = completedMarks[mark.dedupKey], existing.completedAt > mark.completedAt {
+                    mark.completedAt = existing.completedAt
+                }
                 completedMarks[mark.dedupKey] = mark
                 try await store.saveCompletedMarks([mark])
             }
@@ -469,9 +475,12 @@ final class HarborModel: ObservableObject {
             for offset in chunk.indices {
                 let proposed = chunk[offset]
                 var value = QueueScaling.reconcile(proposed, current: lookupJob(proposed.id), intent: intent)
-                if value.state == .completed && (value.remoteKey ?? "").isEmpty {
-                    value.remoteKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+                if value.state == .completed {
+                    let confirmedKey = value.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
                         ?? value.resources.first(where: { !$0.remoteKey.isEmpty })?.remoteKey
+                    if let confirmedKey, !confirmedKey.isEmpty {
+                        value.remoteKey = confirmedKey
+                    }
                 }
                 if let index = jobPositions[value.id] { updated[index] = value }
                 else { updated.append(value) }
@@ -479,7 +488,13 @@ final class HarborModel: ObservableObject {
             }
             jobs = updated; updateAssetStates(chunk)
             try await store.saveJobs(chunk)
-            let newMarks = chunk.compactMap(CompletedMark.from)
+            let newMarks = chunk.compactMap { job -> CompletedMark? in
+                guard var mark = CompletedMark.from(job) else { return nil }
+                if let existing = completedMarks[mark.dedupKey], existing.completedAt > mark.completedAt {
+                    mark.completedAt = existing.completedAt
+                }
+                return mark
+            }
             if !newMarks.isEmpty {
                 for mark in newMarks { completedMarks[mark.dedupKey] = mark }
                 try await store.saveCompletedMarks(newMarks)
@@ -523,85 +538,13 @@ final class HarborModel: ObservableObject {
         }
         return count
     }
-    func reconcileCloudMarks() async -> ReconcileReport? {
-        guard initialized, !account.isEmpty, !storageFailed, !switching, !reconciling, let store else {
-            if account.isEmpty { notice = L10n.text("请先连接 Google 账号。") }
-            return nil
-        }
-        let targetAccount = account
-        let completed = jobs.filter { $0.account == targetAccount && $0.state == .completed }
-        reconciling = true; reconcileProcessed = 0; reconcileTotal = completed.count
-        defer { reconciling = false }
-        var allVerdicts: [ReconcileVerdict] = []
-        let batchSize = 200
-        do {
-            if completed.isEmpty {
-                _ = try await engine.invoke("sync_cloud", ["account": targetAccount])
-            } else {
-                for start in stride(from: 0, to: completed.count, by: batchSize) {
-                    guard account == targetAccount, !switching, !Task.isCancelled else { return nil }
-                    let slice = completed[start..<min(start + batchSize, completed.count)]
-                    var marks: [[String: Any]] = []
-                    marks.reserveCapacity(slice.count)
-                    for job in slice {
-                        let primary = job.resources.first
-                        let key = job.remoteKey ?? job.livePairs?.first(where: { !$0.remoteKey.isEmpty })?.remoteKey ?? primary?.remoteKey ?? ""
-                        var mark: [String: Any] = ["id": job.id, "remote_key": key]
-                        let size = Int(primary?.size ?? 0)
-                        if let primary, !primary.sha1.isEmpty, !primary.sha256.isEmpty, primary.size > 0 {
-                            mark["sha1"] = primary.sha1
-                            mark["sha256"] = primary.sha256
-                            mark["size"] = size
-                        } else if size > 0 {
-                            mark["size"] = size
-                        } else {
-                            mark["size"] = 1
-                        }
-                        let isPairedLive = job.isLive && job.settings.live != .motion
-                        if isPairedLive, let vid = job.resources.first(where: { $0.role.hasSuffix(".pairedVideo") }), !vid.sha1.isEmpty, !vid.sha256.isEmpty, vid.size > 0 {
-                            mark["paired_video"] = true
-                            mark["video"] = ["sha1": vid.sha1, "sha256": vid.sha256, "size": Int(vid.size)]
-                        } else {
-                            mark["paired_video"] = false
-                        }
-                        marks.append(mark)
-                    }
-                    let response = try await engine.invoke("reconcile_marks", ["account": targetAccount, "marks": marks])
-                    if let rawResults = response["results"] as? [[String: Any]] {
-                        for item in rawResults {
-                            guard let id = item["id"] as? String, let verdict = item["verdict"] as? String else { continue }
-                            let rkey = item["remote_key"] as? String ?? ""
-                            let detail = item["detail"] as? String ?? ""
-                            allVerdicts.append(ReconcileVerdict(id: id, verdict: verdict, remoteKey: rkey, detail: detail))
-                        }
-                    }
-                    reconcileProcessed = min(start + batchSize, completed.count)
-                    await Task.yield()
-                }
-            }
-            let outcome = CloudReconciler.apply(verdicts: allVerdicts, to: jobs, account: targetAccount)
-            if !outcome.changedJobs.isEmpty {
-                jobs = outcome.updatedJobs
-                try await store.saveJobs(outcome.changedJobs)
-                let updatedMarks = outcome.changedJobs.compactMap(CompletedMark.from)
-                if !updatedMarks.isEmpty {
-                    for mark in updatedMarks { completedMarks[mark.dedupKey] = mark }
-                    try await store.saveCompletedMarks(updatedMarks)
-                }
-                completedAssets.rebuild(from: jobs, marks: Array(completedMarks.values), account: targetAccount)
-                assetStates = [:]
-                for mark in completedMarks.values where mark.account == targetAccount {
-                    assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: mark.skippedExisting, liveWarning: mark.liveWarning)
-                }
-                updateAssetStates(jobs)
-            }
-            lastReconcileReport = outcome.report
-            try await store.save(StoredReconcileReport(account: targetAccount, report: outcome.report), kind: "reconcile_report", id: targetAccount, revision: Int64(Date().timeIntervalSince1970))
-            return outcome.report
-        } catch {
-            notice = error.localizedDescription
-            return nil
-        }
+    private func refreshCompletedMarkRemoteKey(for job: BackupJob, remoteKey: String) async {
+        guard !remoteKey.isEmpty, let store, var mark = completedMarks[job.dedupKey], mark.remoteKey != remoteKey else { return }
+        mark.remoteKey = remoteKey
+        let now = Date()
+        if now > mark.completedAt { mark.completedAt = now }
+        completedMarks[mark.dedupKey] = mark
+        try? await store.saveCompletedMarks([mark])
     }
     private func updateAssetStates(_ values: [BackupJob]) {
         objectWillChange.send()
@@ -811,6 +754,7 @@ final class HarborModel: ObservableObject {
                 job.mediaKind = asset.mediaType == .video ? "video" : "photo"
                 job.albumIDs = membership[asset.localIdentifier] ?? []
                 job.forceUpload = false
+                if force { job.allowMissingPriorUpload = true }
                 job.assetCreated = asset.creationDate; job.assetModified = asset.modificationDate
                 job.origin = origin; job.batchID = batch
                 switch admission.evaluate(job, origin: origin, force: force, recreate: recreate) {
@@ -1394,6 +1338,7 @@ final class HarborModel: ObservableObject {
                         guard result["confirmed"] as? Bool == true else { throw HarborError("REMOTE_NOT_VISIBLE") }
                         job.resources[index].confirmed = true
                         job.resources[index].remoteKey = result["remote_key"] as? String ?? ""
+                        await refreshCompletedMarkRemoteKey(for: job, remoteKey: job.resources[index].remoteKey)
                         // Cloud-confirmation result: the timestamp is the
                         // per-item cleanup evidence (see decide_cleanup).
                         job.lastConfirmationAt = Date()
@@ -1426,6 +1371,7 @@ final class HarborModel: ObservableObject {
                         guard confirmation["confirmed"] as? Bool == true else { throw HarborError("REMOTE_NOT_VISIBLE") }
                         job.resources[index].remoteKey = confirmation["remote_key"] as? String ?? ""
                         job.resources[index].confirmed = true
+                        await refreshCompletedMarkRemoteKey(for: job, remoteKey: job.resources[index].remoteKey)
                         job.lastConfirmationAt = Date()
                         _ = await coreAdapter.transition(jobID: job.id, to: "confirming",
                                                        remoteKey: job.resources[index].remoteKey)
@@ -1442,6 +1388,7 @@ final class HarborModel: ObservableObject {
                             guard prior["confirmed"] as? Bool == true,
                                   let key = prior["remote_key"] as? String, !key.isEmpty else { throw HarborError("PREVIOUS_BACKUP_NOT_VISIBLE") }
                             job.resources[index].remoteKey = key; job.resources[index].confirmed = true
+                            await refreshCompletedMarkRemoteKey(for: job, remoteKey: key)
                             job.lastConfirmationAt = Date()
                             if await coreAdapter.decidePrepare(job: job, resource: resource, remoteKey: key) == true {
                                 _ = await coreAdapter.transition(jobID: job.id, to: "dedup_hit", remoteKey: key)
@@ -1455,6 +1402,7 @@ final class HarborModel: ObservableObject {
                             job.resources[index].reused = true
                             job.resources[index].remoteKey = plan["remote_key"] as? String ?? ""
                             job.resources[index].confirmed = true
+                            await refreshCompletedMarkRemoteKey(for: job, remoteKey: job.resources[index].remoteKey)
                             job.lastConfirmationAt = Date()
                             let key = job.resources[index].remoteKey
                             if await coreAdapter.decidePrepare(job: job, resource: resource,
@@ -1496,6 +1444,7 @@ final class HarborModel: ObservableObject {
                               let key = result["remote_key"] as? String, !key.isEmpty else { throw HarborError("REMOTE_NOT_VISIBLE") }
                         job.resources[index].remoteKey = key
                         job.resources[index].confirmed = true
+                        await refreshCompletedMarkRemoteKey(for: job, remoteKey: key)
                     }
                 }
                 try await persist(job)

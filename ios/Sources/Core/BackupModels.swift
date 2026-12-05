@@ -425,13 +425,6 @@ struct AssetSnapshot: Codable {
     var accessible: Bool
 }
 
-struct ReconcileVerdict: Equatable {
-    var id: String
-    var verdict: String
-    var remoteKey: String
-    var detail: String = ""
-}
-
 struct ReconcileReport: Codable, Equatable {
     var checkedAt: Date
     var totalChecked: Int
@@ -450,82 +443,4 @@ enum ScopeSavePolicy {
     static func shouldScanOnAutomaticToggle(previous: Bool, current: Bool) -> Bool { !previous && current }
     static func shouldStopScanOnAutomaticToggle(previous: Bool, current: Bool) -> Bool { previous && !current }
     static func shouldPromptIncrementalBackup(wasScopeConfirmed: Bool) -> Bool { !wasScopeConfirmed }
-}
-
-enum CloudReconciler {
-    static func apply(verdicts: [ReconcileVerdict], to jobs: [BackupJob], account: String, now: Date = Date()) -> (updatedJobs: [BackupJob], changedJobs: [BackupJob], report: ReconcileReport) {
-        let byID = Dictionary(uniqueKeysWithValues: verdicts.map { ($0.id, $0) })
-        var updated = jobs
-        var changed: [BackupJob] = []
-        var present = 0, rekeyed = 0, missing = 0, trashed = 0, downgraded = 0, sizeMismatch = 0
-
-        for index in updated.indices {
-            var job = updated[index]
-            guard job.account == account, job.state == .completed, let verdict = byID[job.id] else { continue }
-            switch verdict.verdict {
-            case "present":
-                present += 1
-            case "present_new_key":
-                rekeyed += 1
-                if !verdict.remoteKey.isEmpty {
-                    job.remoteKey = verdict.remoteKey
-                    if !job.resources.isEmpty { job.resources[0].remoteKey = verdict.remoteKey }
-                    job.updated = now
-                    job.generation = (job.generation ?? 0) + 1
-                    updated[index] = job
-                    changed.append(job)
-                }
-            case "missing":
-                missing += 1
-                job.state = .cancelled
-                job.activityHidden = true
-                job.invalidationReason = verdict.detail.isEmpty ? "missing" : verdict.detail
-                job.updated = now
-                job.generation = (job.generation ?? 0) + 1
-                updated[index] = job
-                changed.append(job)
-            case "trashed":
-                trashed += 1
-                job.state = .cancelled
-                job.activityHidden = true
-                job.invalidationReason = verdict.detail.isEmpty ? "trashed" : verdict.detail
-                job.updated = now
-                job.generation = (job.generation ?? 0) + 1
-                updated[index] = job
-                changed.append(job)
-            case "downgraded":
-                downgraded += 1
-                job.state = .cancelled
-                job.activityHidden = true
-                job.invalidationReason = "downgraded"
-                job.updated = now
-                job.generation = (job.generation ?? 0) + 1
-                updated[index] = job
-                changed.append(job)
-            case "size_mismatch":
-                sizeMismatch += 1
-                job.state = .cancelled
-                job.activityHidden = true
-                job.invalidationReason = "size_mismatch"
-                job.updated = now
-                job.generation = (job.generation ?? 0) + 1
-                updated[index] = job
-                changed.append(job)
-            default:
-                present += 1
-            }
-        }
-
-        let report = ReconcileReport(
-            checkedAt: now,
-            totalChecked: verdicts.count,
-            presentCount: present,
-            rekeyedCount: rekeyed,
-            missingCount: missing,
-            trashedCount: trashed,
-            downgradedCount: downgraded,
-            sizeMismatchCount: sizeMismatch
-        )
-        return (updated, changed, report)
-    }
 }
