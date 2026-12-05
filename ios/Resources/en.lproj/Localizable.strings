@@ -88,6 +88,7 @@
 "云端确认" = "Cloud confirmation";
 "云端确认等待较久，已暂停检查。请稍后重新检查。" = "Cloud confirmation is taking too long. Checks are paused; try again later.";
 "云端等待上限（分钟）" = "Cloud wait limit (minutes)";
+"云端认领完成：已认领 {0} 项，剩余 {1} 项待备份" = "Cloud claim finished: {0} claimed, {1} remaining to back up";
 "云端配对查询返回了无法识别的结果，请稍后重试。" = "The cloud pairing response could not be read. Try again later.";
 "云端项目已在回收站，请先到谷歌相册恢复。" = "This item is in the cloud trash. Restore it in Google Photos first.";
 "仅 Wi-Fi" = "Wi-Fi only";
@@ -406,6 +407,7 @@
 "已暂停：设备可用空间不足 2 GB，已触发空间保护。" = "Paused: less than 2 GB free space remaining (storage guard).";
 "已有 gpmc 凭据" = "Existing gpmc credentials";
 "已有备份记录，但暂未查询到对应云端内容。会先重新检查，避免重复上传。" = "A previous backup exists, but the cloud lookup has not found it yet. It will be checked again before uploading.";
+"已有照片在 Google 相册？可先认领云端记录，跳过重复上传。" = "Photos already in Google Photos? Claim existing cloud records to skip re-uploading.";
 "已本地" = "Local";
 "已检查 {0} / {1} 项" = "Checked {0} / {1}";
 "已测速 {0} / {1} 个节点" = "Tested {0} / {1} nodes";
@@ -449,6 +451,7 @@
 "开始拉取 iCloud 原图到本地" = "Fetch iCloud Originals to Device";
 "开始日期" = "Start date";
 "开始检查" = "Start checking";
+"开始认领" = "Claim Now";
 "开源组件" = "Open-source components";
 "归档" = "Archive";
 "归档天数" = "Days before archiving";
@@ -465,6 +468,7 @@
 "当前范围 {0} 项" = "Current scope: {0} items";
 "当前范围内没有待拉取的 iCloud 原图。" = "No iCloud-only originals in the selected scope.";
 "当前范围没有可备份的照片或视频，请检查范围和相册权限。" = "No photos or videos are available in this scope. Check the scope and Photos access.";
+"当前范围没有待认领的本地照片。" = "No local photos in scope need cloud claiming.";
 "当前设置" = "Current settings";
 "当前账号有 {0} 张照片或视频可检查。同一照片只列一次，其他照片的备份可以继续。" = "Ready to check: {0}. Each photo appears once. Backups of other photos can continue.";
 "当前账号还没有可检查的已完成备份。" = "This account has no completed backups to check yet.";
@@ -682,6 +686,7 @@
 "正在等待任务所允许的网络。" = "Waiting for an allowed connection.";
 "正在等待电脑确认…" = "Waiting for the computer to confirm…";
 "正在计算内容哈希" = "Checking file contents";
+"正在认领云端照片… {0}/{1}（已认领 {2}）" = "Claiming cloud photos… {0}/{1} (Claimed {2})";
 "正在识别二维码" = "Reading QR code";
 "正在识别二维码…" = "Reading QR code…";
 "正在读取大小…" = "Reading size…";

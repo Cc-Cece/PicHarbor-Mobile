@@ -44,7 +44,27 @@ final class HarborModel: ObservableObject {
     @Published private(set) var reconcileProcessed = 0
     @Published private(set) var reconcileTotal = 0
     @Published private(set) var lastReconcileReport: ReconcileReport?
-    private var stopEnqueue = false
+    @Published private(set) var claiming = false
+    @Published private(set) var claimProcessed = 0
+    @Published private(set) var claimTotal = 0
+    @Published private(set) var claimMatched = 0
+    private let stopClaimFlag = AtomicStopFlag()
+    private let stopEnqueueFlag = AtomicStopFlag()
+    private var stopClaim: Bool {
+        get { stopClaimFlag.isStopped }
+        set { if newValue { stopClaimFlag.stop() } else { stopClaimFlag.reset() } }
+    }
+    private var stopEnqueue: Bool {
+        get { stopEnqueueFlag.isStopped }
+        set { if newValue { stopEnqueueFlag.stop() } else { stopEnqueueFlag.reset() } }
+    }
+    private(set) var completedMarks: [String: CompletedMark] = [:]
+    private var completedHistoryOffset = 200
+    var shouldSuggestCloudClaim: Bool {
+        !account.isEmpty && initialized && !claiming && !enqueueing && !reconciling
+            && library.assets.count >= 50 && completedAssets.count < max(10, library.assets.count / 4)
+    }
+    func stopClaiming() { stopClaim = true }
     private var progressTimes: [String: Date] = [:]
     @Published private(set) var transferProgress: [String: Double] = [:]
     private var rateTracker = TransferRateTracker()
@@ -188,7 +208,17 @@ final class HarborModel: ObservableObject {
         activityCache[key] = result; return result
     }
     var activeCount: Int { visibleJobs.filter { $0.state.active || $0.state == .queued }.count }
-    var completedCount: Int { visibleJobs.filter { $0.state == .completed }.count }
+    var completedCount: Int { max(completedAssets.count, visibleJobs.filter { $0.state == .completed }.count) }
+    func loadMoreCompletedHistory(limit: Int = 100) async {
+        guard let store, initialized, !storageFailed else { return }
+        do {
+            let page = try await store.loadCompletedJobsPage(offset: completedHistoryOffset, limit: limit)
+            guard !page.isEmpty else { return }
+            completedHistoryOffset += page.count
+            let unseen = page.filter { jobPositions[$0.id] == nil }
+            if !unseen.isEmpty { appendJobs(unseen) }
+        } catch { fatalStorage(error) }
+    }
     func activityJobs(archived: Bool) -> [BackupJob] { visibleJobs.filter { ($0.archivedAt != nil) == archived } }
     private var lastArchiveSweep = Date.distantPast
     func archive(_ ids: Set<String>, restoring: Bool = false) async {
@@ -303,7 +333,17 @@ final class HarborModel: ObservableObject {
             let repository = try BackupStore(url: engine.home.appendingPathComponent("backup-v2.sqlite"))
             store = repository
             coreAdapter.configureStore(repository)
-            jobs = try await repository.load(BackupJob.self, kind: "job")
+            let persistedMarks = try await repository.loadCompletedMarks()
+            completedMarks = Dictionary(uniqueKeysWithValues: persistedMarks.map { ($0.dedupKey, $0) })
+            jobs = try await repository.loadActiveAndRecentJobs(recentCompletedLimit: 200)
+            completedHistoryOffset = jobs.filter { $0.state == .completed }.count
+            if completedMarks.isEmpty {
+                let derived = jobs.compactMap(CompletedMark.from)
+                if !derived.isEmpty {
+                    try await repository.saveCompletedMarks(derived)
+                    for mark in derived { completedMarks[mark.dedupKey] = mark }
+                }
+            }
             rebuildJobPositions()
             updateAssetStates(jobs)
             mappings = try await repository.load(AlbumMapping.self, kind: "album")
@@ -415,6 +455,10 @@ final class HarborModel: ObservableObject {
         updateAssetStates([value])
         do {
             try await store.save(value, kind: "job", id: value.id, revision: value.generation ?? 0)
+            if let mark = CompletedMark.from(value) {
+                completedMarks[mark.dedupKey] = mark
+                try await store.saveCompletedMarks([mark])
+            }
             RemoteServices.shared.projectBatch(value, model: self)
             if !value.error.isEmpty && (value.error != previousError || value.attempts != previousAttempts) { RemoteServices.shared.observe("error.operation", fields: ["error_code": value.error, "stage": value.failureStage ?? "unknown"]) }
             if value.state == .completed { RemoteServices.shared.event("backup_success", id: value.id, duration: (value.completedAt ?? Date()).timeIntervalSince(value.created) * 1000, bytes: value.resources.reduce(Int64(0)) { $0 + $1.size }) }
@@ -442,6 +486,11 @@ final class HarborModel: ObservableObject {
             }
             jobs = updated; updateAssetStates(chunk)
             try await store.saveJobs(chunk)
+            let newMarks = chunk.compactMap(CompletedMark.from)
+            if !newMarks.isEmpty {
+                for mark in newMarks { completedMarks[mark.dedupKey] = mark }
+                try await store.saveCompletedMarks(newMarks)
+            }
             for value in chunk { RemoteServices.shared.projectBatch(value, model: self) }
             await Task.yield()
         }
@@ -457,7 +506,12 @@ final class HarborModel: ObservableObject {
         rateTracker = TransferRateTracker(); uploadWorkload = nil; transferProgress = [:]; progressTimes = [:]
         lastArchiveSweep = .distantPast
         savedWifiOnly = settings.wifiOnly
-        completedAssets.reset(account: account); assetStates = [:]; updateAssetStates(jobs); refreshRecovery()
+        completedAssets.rebuild(from: jobs, marks: Array(completedMarks.values), account: account)
+        assetStates = [:]
+        for mark in completedMarks.values where mark.account == account {
+            assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: mark.skippedExisting, liveWarning: mark.liveWarning)
+        }
+        updateAssetStates(jobs); refreshRecovery()
         let reports = try await store.load(StoredReconcileReport.self, kind: "reconcile_report")
         lastReconcileReport = reports.first(where: { $0.account == account })?.report
     }
@@ -465,7 +519,7 @@ final class HarborModel: ObservableObject {
     func scopedBackedUpCount(_ assets: [PHAsset]) -> Int {
         guard !account.isEmpty else { return 0 }
         let policy = settings.mediaPolicy
-        var backed = Set<String>()
+        var backed = Set(completedMarks.values.filter { $0.account == account }.map(\.dedupKey))
         for job in jobs where job.account == account && job.state == .completed {
             backed.insert(job.dedupKey)
         }
@@ -536,8 +590,19 @@ final class HarborModel: ObservableObject {
             if !outcome.changedJobs.isEmpty {
                 jobs = outcome.updatedJobs
                 try await store.saveJobs(outcome.changedJobs)
-                completedAssets.rebuild(from: jobs, account: targetAccount)
+                let invalidatedKeys = outcome.changedJobs.filter { $0.state != .completed }.map(\.dedupKey)
+                for key in invalidatedKeys { completedMarks.removeValue(forKey: key) }
+                if !invalidatedKeys.isEmpty { try await store.removeCompletedMarks(ids: invalidatedKeys) }
+                let updatedMarks = outcome.changedJobs.compactMap(CompletedMark.from)
+                if !updatedMarks.isEmpty {
+                    for mark in updatedMarks { completedMarks[mark.dedupKey] = mark }
+                    try await store.saveCompletedMarks(updatedMarks)
+                }
+                completedAssets.rebuild(from: jobs, marks: Array(completedMarks.values), account: targetAccount)
                 assetStates = [:]
+                for mark in completedMarks.values where mark.account == targetAccount {
+                    assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: mark.skippedExisting, liveWarning: mark.liveWarning)
+                }
                 updateAssetStates(jobs)
             }
             lastReconcileReport = outcome.report
@@ -699,43 +764,59 @@ final class HarborModel: ObservableObject {
         }
         let membership = snapshot.syncAlbums ? await library.membershipsAsync(for: Set(assets.map(\.localIdentifier))) : [:]
         var admission = QueueAdmissionIndex()
+        for mark in completedMarks.values where mark.account == targetAccount {
+            admission.rememberBackedUp(dedupKey: mark.dedupKey)
+        }
         for (offset, existing) in jobs.enumerated() {
             admission.remember(existing, account: targetAccount, origin: origin)
             if offset % QueueScaling.chunkSize == 0 { await Task.yield() }
         }
-        var chunk: [BackupJob] = [], added = 0, backedUpSkipped = 0, cloudSkipped = 0
+        // Phase 1: Set subtraction before any local availability probe.
+        var remaining: [(asset: PHAsset, revision: String)] = []
+        remaining.reserveCapacity(assets.count)
+        var backedUpSkipped = 0
+        for (offset, asset) in assets.enumerated() {
+            guard account == targetAccount, !switching, !stopEnqueue, !Task.isCancelled, !storageFailed else { break }
+            let revision = PhotoLibrary.stamp(asset)
+            if !force && !recreate && admission.isBackedUp(account: targetAccount, assetID: asset.localIdentifier, assetRevision: revision, mediaPolicy: snapshot.mediaPolicy) {
+                backedUpSkipped += 1
+            } else {
+                remaining.append((asset, revision))
+            }
+            if (offset + 1) % 500 == 0 { await Task.yield() }
+        }
+        enqueueProcessed = backedUpSkipped
+
+        // Phase 2: Bounded-concurrency availability probe off MainActor with <=4 Hz throttled progress.
+        let baseProcessed = backedUpSkipped
+        let totalCount = assets.count
+        let stopFlag = stopEnqueueFlag
+        let probeResults = await BackgroundScanPipeline.runBoundedScan(
+            items: remaining,
+            maxConcurrency: BackgroundScanPipeline.defaultConcurrency,
+            minProgressInterval: 0.25,
+            shouldStop: { stopFlag.isStopped },
+            onProgress: { [weak self] progress in
+                await MainActor.run {
+                    self?.enqueueProcessed = min(totalCount, baseProcessed + progress.processed)
+                }
+            },
+            work: { entry in
+                let local = await LocalAvailabilityScanner.probePrimaryLocal(entry.asset)
+                return (entry.asset, entry.revision, local)
+            }
+        )
+
+        var chunk: [BackupJob] = [], added = 0, cloudSkipped = 0
         do {
-            for (offset, asset) in assets.enumerated() {
+            for (offset, item) in probeResults.enumerated() {
                 guard account == targetAccount, !switching, !stopEnqueue, !Task.isCancelled, !storageFailed else { break }
-                let revision = PhotoLibrary.stamp(asset)
-                if !force && !recreate && admission.isBackedUp(account: targetAccount, assetID: asset.localIdentifier, assetRevision: revision, mediaPolicy: snapshot.mediaPolicy) {
-                    backedUpSkipped += 1
-                    if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
-                        if !chunk.isEmpty {
-                            try await store.saveJobs(chunk)
-                            appendJobs(chunk); updateAssetStates(chunk)
-                            added += chunk.count; chunk.removeAll(keepingCapacity: true)
-                        }
-                        enqueueProcessed = offset + 1
-                        await Task.yield()
-                    }
-                    continue
-                }
-                let isLocal = await LocalAvailabilityScanner.shared.isLocallyAvailable(asset)
-                if !isLocal {
+                if !item.2 {
                     cloudSkipped += 1
-                    if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
-                        if !chunk.isEmpty {
-                            try await store.saveJobs(chunk)
-                            appendJobs(chunk); updateAssetStates(chunk)
-                            added += chunk.count; chunk.removeAll(keepingCapacity: true)
-                        }
-                        enqueueProcessed = offset + 1
-                        await Task.yield()
-                    }
                     continue
                 }
-                var job = BackupJob(account: targetAccount, assetID: asset.localIdentifier, assetRevision: revision, settings: snapshot)
+                let asset = item.0
+                var job = BackupJob(account: targetAccount, assetID: asset.localIdentifier, assetRevision: item.1, settings: snapshot)
                 job.isLive = asset.mediaSubtypes.contains(.photoLive)
                 job.mediaKind = asset.mediaType == .video ? "video" : "photo"
                 job.albumIDs = membership[asset.localIdentifier] ?? []
@@ -750,15 +831,19 @@ final class HarborModel: ObservableObject {
                 case .skippedDuplicate:
                     break
                 }
-                if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
+                if chunk.count >= QueueScaling.chunkSize || offset == probeResults.count - 1 {
                     if !chunk.isEmpty {
                         try await store.saveJobs(chunk)
                         appendJobs(chunk); updateAssetStates(chunk)
                         added += chunk.count; chunk.removeAll(keepingCapacity: true)
                     }
-                    enqueueProcessed = offset + 1
                     await Task.yield()
                 }
+            }
+            if !chunk.isEmpty {
+                try await store.saveJobs(chunk)
+                appendJobs(chunk); updateAssetStates(chunk)
+                added += chunk.count; chunk.removeAll(keepingCapacity: true)
             }
             // A stop/account change keeps only committed chunks, never a partial task.
             if feedback && !stopEnqueue && !Task.isCancelled {
@@ -771,6 +856,85 @@ final class HarborModel: ObservableObject {
             }
         } catch { fatalStorage(error) }
         await pump()
+    }
+    /// Background cloud claim scan: syncs cloud snapshot once (building dedup_key->media_key),
+    /// streams local SHA-1 without temp files, and marks cloud matches as completed (skippedExisting).
+    func claimExistingCloudPhotos() async {
+        guard initialized, !account.isEmpty, !storageFailed, !switching, !claiming, let store else {
+            if account.isEmpty { notice = L10n.text("请先连接 Google 账号。") }
+            return
+        }
+        let targetAccount = account
+        let policy = settings.mediaPolicy
+        let scoped = library.scope(settings)
+        var backed = Set(completedMarks.values.filter { $0.account == targetAccount }.map(\.dedupKey))
+        for job in jobs where job.account == targetAccount && job.state == .completed { backed.insert(job.dedupKey) }
+        let candidates = scoped.compactMap { asset -> (asset: PHAsset, revision: String)? in
+            let rev = PhotoLibrary.stamp(asset)
+            return backed.contains("\(targetAccount)|\(asset.localIdentifier)|\(rev)|\(policy)") ? nil : (asset, rev)
+        }
+        guard !candidates.isEmpty else {
+            notice = L10n.text("当前范围没有待认领的本地照片。")
+            return
+        }
+        claiming = true; claimProcessed = 0; claimTotal = candidates.count; claimMatched = 0; stopClaim = false
+        defer { claiming = false }
+        do {
+            let sync = try await engine.invoke("sync_cloud", ["account": targetAccount])
+            let cloudCount = sync["count"] as? Int ?? 0
+            let dedupCount = sync["dedup_count"] as? Int ?? 0
+            let useDedupIndex = dedupCount > 0 || cloudCount == 0
+            let claimFlag = stopClaimFlag
+            let hashed = await BackgroundScanPipeline.runBoundedScan(
+                items: candidates,
+                maxConcurrency: 4,
+                minProgressInterval: 0.25,
+                shouldStop: { claimFlag.isStopped },
+                onProgress: { [weak self] progress in
+                    await MainActor.run { self?.claimProcessed = progress.processed }
+                },
+                work: { entry -> CloudClaimPlanner.Candidate? in
+                    guard let sha1 = await BackgroundScanPipeline.streamPrimarySHA1(for: entry.asset) else { return nil }
+                    return CloudClaimPlanner.Candidate(assetID: entry.asset.localIdentifier, assetRevision: entry.revision, sha1: sha1)
+                }
+            ).compactMap { $0 }
+
+            var claimedByID: [String: String] = [:]
+            if useDedupIndex {
+                let batchSize = 200
+                for start in stride(from: 0, to: hashed.count, by: batchSize) {
+                    guard !stopClaim, !Task.isCancelled, account == targetAccount else { break }
+                    let slice = hashed[start..<min(start + batchSize, hashed.count)]
+                    let payload = slice.map { ["id": $0.assetID, "sha1": $0.sha1] }
+                    let response = try await engine.invoke("claim_hashes", ["account": targetAccount, "hashes": payload])
+                    if let results = response["results"] as? [[String: Any]] {
+                        for row in results where row["claimed"] as? Bool == true {
+                            if let id = row["id"] as? String, let key = row["remote_key"] as? String, !key.isEmpty {
+                                claimedByID[id] = key
+                            }
+                        }
+                    }
+                    claimMatched = claimedByID.count
+                    await Task.yield()
+                }
+            }
+            let outcome = CloudClaimPlanner.apply(candidates: hashed, claimedByID: claimedByID, account: targetAccount, mediaPolicy: policy)
+            if !outcome.claimedMarks.isEmpty {
+                try await store.saveCompletedMarks(outcome.claimedMarks)
+                for mark in outcome.claimedMarks {
+                    completedMarks[mark.dedupKey] = mark
+                    assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: true, liveWarning: false)
+                }
+                completedAssets.include(marks: outcome.claimedMarks, account: targetAccount)
+                objectWillChange.send()
+            }
+            claimMatched = outcome.claimedMarks.count
+            if !stopClaim {
+                notice = L10n.text("云端认领完成：已认领 {0} 项，剩余 {1} 项待备份", [String(outcome.claimedMarks.count), String(outcome.unclaimedAssetIDs.count)])
+            }
+        } catch {
+            notice = error.localizedDescription
+        }
     }
     func automaticScan() async {
         guard initialized, !storageFailed, !recoveryRequired else { return }
@@ -837,20 +1001,26 @@ final class HarborModel: ObservableObject {
     }
     private func indexLibrary() async throws {
         guard let store, !library.refreshing else { return }
-        var changed: [(String, AssetSnapshot)] = []
-        let accessible = Set(library.assets.map(\.localIdentifier))
-        for (offset, asset) in library.assets.enumerated() {
-            if offset % QueueScaling.chunkSize == 0 { await Task.yield() }
-            let stamp = PhotoLibrary.stamp(asset)
-            if assetIndex[asset.localIdentifier]?.revision != stamp || assetIndex[asset.localIdentifier]?.accessible != true {
-                let value = AssetSnapshot(id: asset.localIdentifier, revision: stamp, mediaType: asset.mediaType.rawValue, accessible: true)
-                changed.append((value.id, value))
+        let snapshotEntries = library.assets.map { (id: $0.localIdentifier, stamp: PhotoLibrary.stamp($0), mediaType: $0.mediaType.rawValue) }
+        let existingIndex = assetIndex
+        let changed: [(String, AssetSnapshot)] = await Task.detached(priority: .utility) {
+            var diff: [(String, AssetSnapshot)] = []
+            var accessible = Set<String>()
+            accessible.reserveCapacity(snapshotEntries.count)
+            for (offset, entry) in snapshotEntries.enumerated() {
+                accessible.insert(entry.id)
+                let prior = existingIndex[entry.id]
+                if prior?.revision != entry.stamp || prior?.accessible != true {
+                    diff.append((entry.id, AssetSnapshot(id: entry.id, revision: entry.stamp, mediaType: entry.mediaType, accessible: true)))
+                }
+                if offset % 1000 == 0 { await Task.yield() }
             }
-        }
-        for var value in assetIndex.values where value.accessible && !accessible.contains(value.id) {
-            // This means inaccessible, not proof that the user deleted the photo.
-            value.accessible = false; changed.append((value.id, value))
-        }
+            for var value in existingIndex.values where value.accessible && !accessible.contains(value.id) {
+                value.accessible = false
+                diff.append((value.id, value))
+            }
+            return diff
+        }.value
         if !changed.isEmpty {
             try await store.saveBatch(changed, kind: "asset")
             for (id, value) in changed { assetIndex[id] = value }

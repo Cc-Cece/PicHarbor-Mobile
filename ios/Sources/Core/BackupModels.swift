@@ -125,8 +125,19 @@ struct CompletedAssetIndex {
             if insertedExact || insertedStable || insertedID { revision += 1 }
         }
     }
-    mutating func rebuild(from jobs: [BackupJob], account: String) {
+    var count: Int { assetIDs.count }
+    mutating func include(marks: [CompletedMark], account: String) {
+        if self.account != account { reset(account: account) }
+        for mark in marks where !account.isEmpty && mark.account == account {
+            let insertedExact = versions.insert(Version(assetID: mark.assetID, revision: mark.assetRevision)).inserted
+            let insertedStable = stableVersions.insert(Version(assetID: mark.assetID, revision: Self.stableRevision(mark.assetRevision))).inserted
+            let insertedID = assetIDs.insert(mark.assetID).inserted
+            if insertedExact || insertedStable || insertedID { revision += 1 }
+        }
+    }
+    mutating func rebuild(from jobs: [BackupJob], marks: [CompletedMark] = [], account: String) {
         reset(account: account)
+        include(marks: marks, account: account)
         include(jobs, account: account)
     }
     func contains(assetID: String, revision: String, account: String) -> Bool {

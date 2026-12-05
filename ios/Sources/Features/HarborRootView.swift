@@ -32,6 +32,16 @@ struct HarborRootView: View {
                         .accessibilityIdentifier("queue.recover")
                 }.frame(maxWidth: .infinity, alignment: .leading).padding().background(.regularMaterial)
             }
+            if model.claiming {
+                VStack(alignment: .leading, spacing: 8) {
+                    ProgressView(value: Double(model.claimProcessed), total: Double(max(1, model.claimTotal)))
+                    HStack {
+                        Text(L10n.text("正在认领云端照片… {0}/{1}（已认领 {2}）", [String(model.claimProcessed), String(model.claimTotal), String(model.claimMatched)]))
+                        Spacer()
+                        Button(L10n.text("暂停")) { model.stopClaiming() }.accessibilityIdentifier("cloud.stopClaim")
+                    }.font(.caption)
+                }.padding().background(.regularMaterial).accessibilityIdentifier("cloud.claiming")
+            }
             if model.reconciling {
                 VStack(alignment: .leading, spacing: 8) {
                     ProgressView(value: Double(model.reconcileProcessed), total: Double(max(1, model.reconcileTotal)))
@@ -150,6 +160,19 @@ struct BackupDashboard: View {
                             value: Double(min(model.completedCount, localScanner.localOriginalCount)),
                             total: Double(max(1, localScanner.localOriginalCount))
                         )
+                    }
+                    if model.shouldSuggestCloudClaim {
+                        HStack(spacing: 10) {
+                            Label(L10n.text("已有照片在 Google 相册？可先认领云端记录，跳过重复上传。"), systemImage: "sparkles")
+                                .font(.footnote)
+                            Spacer(minLength: 8)
+                            Button(L10n.text("开始认领")) { Task { await model.claimExistingCloudPhotos() } }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .accessibilityIdentifier("backup.claimCloud")
+                        }
+                        .padding(10)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
                     }
                     if localScanner.cloudOnlyCount > 0 {
                         NavigationLink { CloudFetchView() } label: {

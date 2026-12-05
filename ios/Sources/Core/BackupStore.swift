@@ -72,4 +72,48 @@ actor BackupStore {
             guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { throw HarborError("DATABASE_ERROR") }
         } catch { sqlite3_exec(db, "ROLLBACK", nil, nil, nil); throw error }
     }
+    /// Loads all non-completed jobs plus at most `recentCompletedLimit` recent completed jobs,
+    /// avoiding loading tens of thousands of completed job blobs into RAM at startup.
+    func loadActiveAndRecentJobs(recentCompletedLimit: Int = 200) throws -> [BackupJob] {
+        let all = try load(BackupJob.self, kind: "job")
+        var active: [BackupJob] = []
+        var completed: [BackupJob] = []
+        for job in all {
+            if job.state == .completed { completed.append(job) }
+            else { active.append(job) }
+        }
+        if completed.count <= recentCompletedLimit {
+            return active + completed
+        }
+        let recent = completed.sorted { ($0.completedAt ?? $0.updated) > ($1.completedAt ?? $1.updated) }.prefix(recentCompletedLimit)
+        return active + recent
+    }
+    /// Loads a page of completed jobs for on-demand activity history browsing.
+    func loadCompletedJobsPage(offset: Int, limit: Int) throws -> [BackupJob] {
+        guard offset >= 0, limit > 0 else { return [] }
+        let completed = try load(BackupJob.self, kind: "job")
+            .filter { $0.state == .completed }
+            .sorted { ($0.completedAt ?? $0.updated) > ($1.completedAt ?? $1.updated) }
+        guard offset < completed.count else { return [] }
+        return Array(completed[offset..<min(offset + limit, completed.count)])
+    }
+    func saveCompletedMarks(_ marks: [CompletedMark]) throws {
+        guard !marks.isEmpty else { return }
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { throw HarborError("DATABASE_ERROR") }
+        do {
+            for mark in marks { try save(mark, kind: "completed_mark", id: mark.storageID, revision: Int64(mark.completedAt.timeIntervalSince1970)) }
+            guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { throw HarborError("DATABASE_ERROR") }
+        } catch { sqlite3_exec(db, "ROLLBACK", nil, nil, nil); throw error }
+    }
+    func loadCompletedMarks() throws -> [CompletedMark] {
+        try load(CompletedMark.self, kind: "completed_mark")
+    }
+    func removeCompletedMarks(ids: [String]) throws {
+        guard !ids.isEmpty else { return }
+        guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else { throw HarborError("DATABASE_ERROR") }
+        do {
+            for id in ids { try remove(kind: "completed_mark", id: id) }
+            guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { throw HarborError("DATABASE_ERROR") }
+        } catch { sqlite3_exec(db, "ROLLBACK", nil, nil, nil); throw error }
+    }
 }
