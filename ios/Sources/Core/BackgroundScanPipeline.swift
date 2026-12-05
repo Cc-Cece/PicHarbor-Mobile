@@ -190,7 +190,7 @@ actor BackgroundScanPipeline {
             var hasher = Insecure.SHA1()
             var receivedBytes = false
             var resumed = false
-            PHAssetResourceManager.default().requestData(for: resource, options: options, dataHandler: { chunk in
+            PHAssetResourceManager.default().requestData(for: resource, options: options, dataReceivedHandler: { chunk in
                 if !chunk.isEmpty {
                     receivedBytes = true
                     hasher.update(data: chunk)
