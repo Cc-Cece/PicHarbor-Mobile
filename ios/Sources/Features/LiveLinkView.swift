@@ -164,6 +164,7 @@ struct LiveLinkView: View {
                     Button(role: .destructive) { changeComputerDialog = true } label: {
                         Label(L10n.text("更换电脑 / 断开"), systemImage: "arrow.triangle.2.circlepath")
                             .frame(maxWidth: .infinity)
+                            .foregroundStyle(.primary)
                     }.buttonStyle(.bordered).disabled(link.busy)
                 }.padding(.vertical, 4)
 
@@ -188,7 +189,7 @@ struct LiveLinkView: View {
                             }.buttonStyle(.borderedProminent).disabled(link.busy)
                         }
                         Button { focused = nil; scan = true } label: {
-                            Label(L10n.text("重新扫码"), systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                            Label(L10n.text("重新扫码"), systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity).foregroundStyle(.primary)
                         }.buttonStyle(.bordered).disabled(link.busy)
                     }
                     if savedComputer != nil {
@@ -205,7 +206,7 @@ struct LiveLinkView: View {
                         Label(L10n.text("扫描电脑二维码"), systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity, minHeight: 32)
                     }.buttonStyle(.borderedProminent).disabled(link.busy || readingImage)
                     PhotosPicker(selection: $selectedImage, matching: .images) {
-                        Label(L10n.text("从图片识别"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 32)
+                        Label(L10n.text("从图片识别"), systemImage: "photo").frame(maxWidth: .infinity, minHeight: 32).foregroundStyle(.primary)
                     }.buttonStyle(.bordered).disabled(link.busy || readingImage)
                     if readingImage { ProgressView(L10n.text("正在识别二维码")) }
                 }.padding(.vertical, 4)
@@ -241,19 +242,19 @@ struct LiveLinkView: View {
             Text(L10n.text("已绑定 · {0}", [code]))
                 .font(.caption).fontWeight(.medium)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.green.opacity(0.15)).foregroundStyle(.green)
+                .background(Color.green.opacity(0.25)).foregroundStyle(.primary)
                 .clipShape(Capsule())
         case .temporary:
             Text(L10n.text("临时设备"))
                 .font(.caption).fontWeight(.medium)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.orange.opacity(0.15)).foregroundStyle(.orange)
+                .background(Color.orange.opacity(0.25)).foregroundStyle(.primary)
                 .clipShape(Capsule())
         case .unbound:
             Text(L10n.text("身份未绑定"))
                 .font(.caption).fontWeight(.medium)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.orange.opacity(0.15)).foregroundStyle(.orange)
+                .background(Color.orange.opacity(0.25)).foregroundStyle(.primary)
                 .clipShape(Capsule())
         }
     }
