@@ -332,6 +332,7 @@ fun FoldersScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,on
     val folders=data.media.distinctBy{it.folderKey}.sortedBy{it.folderName}
     val folderCounts=rememberFolderCounts(data)
     val count=data.logicalMedia.count{all||LivePhotoPairing.folders(it,data.media).any{key->key in chosen}||"@camera" in chosen&&it.folderName.equals("Camera",true)}
+    var promptFirstBackup by rememberSaveable{mutableStateOf(false)}
     ProductPage("备份范围",vm) {
         ProductSection("备份范围",if(vm.graph.media.fullAccess())"照片和视频均包含在范围中。选中相簿按成员合并去重，不重复上传同一个项目。" else "有限授权下仅备份你授权的项目，系统可能不提供完整用户相簿。") {
             SettingsRow("全部可访问照片与视频",onClick={all=true;chosen=arrayListOf()}){if(all)LIcon(Icons.Outlined.Check,null)}
@@ -340,10 +341,14 @@ fun FoldersScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,on
         ProductSection(footer="自动备份会识别范围内新增和修改内容。系统后台安排不保证即时，打开应用可继续。") {
             ProductValue("将备份","$count 项")
             Box(Modifier.bringIntoViewRequester(automaticTarget).onGloballyPositioned{automaticReady=true}) {
-                ToggleRow("开启自动备份","",auto){auto=it}
+                ToggleRow("开启自动备份","",auto){auto=it;if(s.onboarded)vm.setBoolean("auto",it)}
             }
             ProductValue("上传画质",qualityName(s.quality));ProductValue("Live Photo",livePhotoLabel(s.livePhotoPairing));ProductValue("网络",if(s.wifi)"仅 Wi-Fi" else "Wi-Fi 与蜂窝")
-            ProductAction("确认范围与设置",enabled=s.account.isNotEmpty()&&(all||chosen.isNotEmpty())&&!vm.busy){vm.confirmScope(all,chosen.toSet(),auto)}
+            ProductAction("保存范围",enabled=s.account.isNotEmpty()&&(all||chosen.isNotEmpty())&&!vm.busy){
+                val firstTime=!s.onboarded
+                vm.confirmScope(all,chosen.toSet(),auto)
+                if(firstTime)promptFirstBackup=true
+            }
             if(s.account.isEmpty())SettingsRow("请先连接 Google 账号",onClick={vm.navigate("accounts")})
         }
         ProductSection("Android 存储访问") {
@@ -354,6 +359,14 @@ fun FoldersScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,on
             SettingsRow("添加文件夹 / SD 卡",onClick=onPickTree)
             s.trees.filter{tree->folders.none{it.folderKey==tree}}.forEach{SettingsRow("已授权文件夹暂不可用","可能为空、存储卡已拔出或权限失效",onClick=onPickTree)}
         }
+    }
+    if(promptFirstBackup) {
+        AlertDialog(
+            onDismissRequest={promptFirstBackup=false},
+            title={LText("范围已保存，是否现在开始增量备份？")},
+            confirmButton={TextButton(onClick={promptFirstBackup=false;vm.start()},enabled=!vm.busy){LText("开始增量备份")}},
+            dismissButton={TextButton(onClick={promptFirstBackup=false}){LText("稍后")}}
+        )
     }
 }
 

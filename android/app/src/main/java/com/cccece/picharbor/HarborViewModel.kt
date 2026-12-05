@@ -271,10 +271,12 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         val active=if(key=="proxyEnabled")graph.backup.activeJob.value.takeIf{it.isNotBlank()}?.let{graph.dao.job(it)} else null
         if(active!=null)graph.backup.stopAndWait()
         if (key=="auto" && value && !settings.value.onboarded) { navigate("folders"); return@action }
+        val wasAuto = settings.value.auto
         if (key=="wifi") graph.preferences.mobile(if(value) "none" else "all")
         else graph.preferences.boolean(key,value)
         if(key=="wifi") { graph.backup.stopAndWait() }
         graph.scheduler.configure()
+        if (key=="auto" && !wasAuto && value) graph.scheduler.checkSoon()
         if(active!=null&&active.state=="running")graph.dao.job(active.id)?.takeIf{it.state=="paused"}?.let{graph.dao.putJob(it.copy(state="queued"));graph.scheduler.launchManual(it.allowMobile)}
     }
     fun restoreDefaults()=action { graph.backup.stopAndWait(); graph.preferences.restoreBackupDefaults(); graph.scheduler.configure(); message="已恢复备份默认设置，请重新确认范围" }
@@ -315,7 +317,6 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     fun setAllFolders(value:Boolean)=action {
         graph.preferences.boolean("allFolders",value)
         graph.scheduler.configure()
-        if(graph.preferences.get().onboarded)graph.scheduler.checkSoon()
     }
     fun setString(key:String,value:String)=action {
         graph.preferences.string(key,value);graph.scheduler.configure()
@@ -355,7 +356,9 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         if(graph.preferences.get().account.isBlank()){navigate("accounts");return@action}
         graph.preferences.folders(folders);graph.preferences.boolean("allFolders",all)
         graph.preferences.boolean("onboarded",true);graph.preferences.boolean("auto",automatic)
-        graph.scheduler.configure();if(automatic)graph.scheduler.checkSoon();backFrom(origin)
+        graph.scheduler.configure()
+        message="备份范围已保存"
+        backFrom(origin)
     }
     fun setAlbumSync(enabled:Boolean)=action {graph.preferences.string("albumMode",if(enabled)"folder" else "none");graph.scheduler.configure()}
     var inspectedProfile by mutableStateOf("");private set

@@ -128,7 +128,7 @@ struct BackupScopeView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected = Set<String>()
     @State private var all = true
-    @State private var automatic = true
+    @State private var promptFirstBackup = false
     var body: some View {
         ScrollViewReader { proxy in
         Form {
@@ -147,22 +147,43 @@ struct BackupScopeView: View {
             }
             Section {
                 LabeledContent(L10n.text("将备份"), value: L10n.text("{0} 项", [String(describing: scopeCount)]))
-                Toggle(L10n.text("开启自动备份"), isOn: $automatic).id("automatic-backup").remoteSetting("automatic")
+                Toggle(L10n.text("开启自动备份"), isOn: Binding(
+                    get: { model.settings.automatic },
+                    set: { enabled in Task { await model.setAutomaticBackup(enabled) } }
+                )).id("automatic-backup").remoteSetting("automatic")
                 LabeledContent(L10n.text("上传画质"), value: model.settings.quality.title)
                 LabeledContent("Live Photo", value: model.settings.live.title)
                 LabeledContent(L10n.text("网络"), value: model.settings.wifiOnly ? L10n.text("仅 Wi-Fi") : L10n.text("Wi-Fi 与蜂窝"))
-                Button(L10n.text("确认范围与设置")) { Task {
-                    model.settings.selectedAlbums = all ? [] : Array(selected).sorted(); model.settings.automatic = automatic
+                Button(L10n.text("保存范围")) { Task {
+                    let wasConfirmed = model.settings.scopeConfirmed == true
+                    model.settings.selectedAlbums = all ? [] : Array(selected).sorted()
                     model.settings.scopeConfirmed = true
-                    if await model.saveSettings() { dismiss() }
+                    if await model.saveSettings(triggerAutomaticScan: false) {
+                        if ScopeSavePolicy.shouldPromptIncrementalBackup(wasScopeConfirmed: wasConfirmed) {
+                            promptFirstBackup = true
+                        } else {
+                            model.notice = L10n.text("备份范围已保存")
+                            dismiss()
+                        }
+                    }
                 } }.disabled(model.account.isEmpty || (!all && selected.isEmpty))
+                .accessibilityIdentifier("scope.save")
                 if model.account.isEmpty { NavigationLink(L10n.text("请先连接 Google 账号")) { AccountListView() } }
             } footer: { Text(L10n.text("自动备份会识别范围内新增和修改内容。系统后台安排不保证即时，打开应用可继续。")) }
         }.navigationTitle(L10n.text("备份范围")).navigationBarTitleDisplayMode(.inline)
         .onAppear {
             selected = Set(model.settings.selectedAlbums); all = selected.isEmpty
-            automatic = focusAutomatic || model.settings.scopeConfirmed == true ? model.settings.automatic : true
             if focusAutomatic { DispatchQueue.main.async { withAnimation { proxy.scrollTo("automatic-backup", anchor: .center) } } }
+        }
+        .alert(L10n.text("范围已保存，是否现在开始增量备份？"), isPresented: $promptFirstBackup) {
+            Button(L10n.text("开始增量备份")) {
+                dismiss()
+                Task { await model.enqueue(model.library.scope(model.settings)) }
+            }
+            Button(L10n.text("稍后"), role: .cancel) {
+                model.notice = L10n.text("备份范围已保存")
+                dismiss()
+            }
         }
         }
     }
@@ -182,7 +203,10 @@ struct NetworkPreferencesView: View {
         Form {
             Section {
                 Toggle(L10n.text("仅通过 Wi-Fi 备份"), isOn: $model.settings.wifiOnly).remoteSetting("wifiOnly")
-                Toggle(L10n.text("自动备份"), isOn: Binding(get: { model.settings.automatic }, set: { value in if value { scope = true } else { model.settings.automatic = false } })).remoteSetting("automatic")
+                Toggle(L10n.text("自动备份"), isOn: Binding(get: { model.settings.automatic }, set: { value in
+                    if value && model.settings.scopeConfirmed != true { scope = true }
+                    else { Task { await model.setAutomaticBackup(value) } }
+                })).remoteSetting("automatic")
                 NavigationLink(L10n.text("检查备份范围")) { BackupScopeView() }
                 if model.updatingNetwork { ProgressView(L10n.text("正在为未完成任务应用网络设置…")) }
             } footer: { Text(L10n.text("网络设置立即生效，手动暂停的任务保持暂停。正在上传的文件可能需要重传。关闭自动备份不会取消已有任务。")) }

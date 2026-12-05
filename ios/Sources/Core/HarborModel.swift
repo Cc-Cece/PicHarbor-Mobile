@@ -566,7 +566,7 @@ final class HarborModel: ObservableObject {
         if await saveSettings() { notice = L10n.text("已恢复默认设置。自动备份已关闭，请重新确认备份范围。") }
     }
     @discardableResult
-    func saveSettings() async -> Bool {
+    func saveSettings(triggerAutomaticScan: Bool = true) async -> Bool {
         guard let store else { notice = L10n.text("设置尚未就绪，请等待初始化完成后重试。"); return false }
         let targetAccount = account
         let resolved = await RemoteServices.shared.resolve(settings, scope: targetAccount)
@@ -581,9 +581,20 @@ final class HarborModel: ObservableObject {
                 savedWifiOnly = snapshot.wifiOnly
             }
             await applyNetworkSettings()
-            await automaticScan(); await pump()
+            if ScopeSavePolicy.shouldScanOnSettingsSave(triggerAutomaticScan: triggerAutomaticScan) {
+                await automaticScan()
+            }
+            await pump()
             return true
         } catch { fatalStorage(error); return false }
+    }
+    func setAutomaticBackup(_ enabled: Bool) async {
+        let previous = settings.automatic
+        settings.automatic = enabled
+        if ScopeSavePolicy.shouldStopScanOnAutomaticToggle(previous: previous, current: enabled) {
+            stopAddingTasks()
+        }
+        await saveSettings(triggerAutomaticScan: ScopeSavePolicy.shouldScanOnAutomaticToggle(previous: previous, current: enabled))
     }
     private func applyNetworkSettings() async {
         guard !recoveryRequired, initialized, !updatingNetwork, !switching,

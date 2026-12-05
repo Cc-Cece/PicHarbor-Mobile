@@ -434,6 +434,13 @@ struct ReconcileReport: Codable, Equatable {
     var qualityChangedCount: Int { downgradedCount + sizeMismatchCount }
 }
 
+enum ScopeSavePolicy {
+    static func shouldScanOnSettingsSave(triggerAutomaticScan: Bool) -> Bool { triggerAutomaticScan }
+    static func shouldScanOnAutomaticToggle(previous: Bool, current: Bool) -> Bool { !previous && current }
+    static func shouldStopScanOnAutomaticToggle(previous: Bool, current: Bool) -> Bool { previous && !current }
+    static func shouldPromptIncrementalBackup(wasScopeConfirmed: Bool) -> Bool { !wasScopeConfirmed }
+}
+
 enum CloudReconciler {
     static func apply(verdicts: [ReconcileVerdict], to jobs: [BackupJob], account: String, now: Date = Date()) -> (updatedJobs: [BackupJob], changedJobs: [BackupJob], report: ReconcileReport) {
         let byID = Dictionary(uniqueKeysWithValues: verdicts.map { ($0.id, $0) })

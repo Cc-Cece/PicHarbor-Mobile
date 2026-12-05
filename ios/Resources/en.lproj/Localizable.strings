@@ -156,6 +156,7 @@
 "保存与配对" = "Save and pair";
 "保存修改" = "Save Changes";
 "保存后继续等待动态处理" = "Wait for motion processing after saving";
+"保存范围" = "Save Scope";
 "保留原任务设置及批次，重新读取照片并查重。旧任务保留为已取消，本机及云端照片均保留。" = "Read the photo again with the same settings and batch. The old task is kept as canceled. Local and cloud photos are kept.";
 "保留相册分类" = "Keep album organization";
 "修改已保存，节点内容需更新后生效。" = "Changes saved. Update the subscription to refresh its nodes.";
@@ -309,6 +310,7 @@
 "备份状态" = "Backup status";
 "备份状态以当前账号的记录为准。" = "Backup status is based on this account's records.";
 "备份范围" = "Backup scope";
+"备份范围已保存" = "Backup scope saved";
 "备份进行中" = "Backup in progress";
 "备份队列已安全保留" = "Your backup queue has been kept";
 "备用节点失败后尝试直连" = "Try direct after backup nodes fail";
@@ -871,6 +873,7 @@
 "节省空间" = "Storage saver";
 "节省空间（不占用配额）" = "Storage saver (no quota)";
 "苹果原始资源的云端配对协议尚未验证；原件已保留，不会按两个普通文件上传。" = "Original Apple pairing is not verified for this account. Originals are kept and will not be uploaded as two unrelated files.";
+"范围已保存，是否现在开始增量备份？" = "Scope saved. Start incremental backup now?";
 "菜单名称和位置可能因版本或语言有所不同。" = "Menu names and locations may vary by version or language.";
 "蜂窝网络" = "Cellular";
 "覆盖日期按现存日志文件计算，事件范围以导出为准。" = "Coverage dates come from retained log files. The export records the actual event range.";
