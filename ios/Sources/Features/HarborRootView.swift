@@ -185,17 +185,13 @@ struct BackupDashboard: View {
             Section {
                 Button { confirmIncremental = true } label: {
                     Label(L10n.text("开始增量备份"), systemImage: "arrow.up.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.borderedProminent)
                 .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.incremental")
                 Button { confirmFullBackup = true } label: {
                     Label(L10n.text("开始全量备份"), systemImage: "arrow.triangle.2.circlepath.circle")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.bordered)
                 .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.full")
                 NavigationLink { CloudFetchView() } label: { Label(L10n.text("拉取 iCloud 原图到本地"), systemImage: "icloud.and.arrow.down") }
