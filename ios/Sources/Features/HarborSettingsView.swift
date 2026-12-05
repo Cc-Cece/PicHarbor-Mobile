@@ -19,23 +19,6 @@ struct HarborSettingsView: View {
             Section(L10n.text("备份")) {
                 NavigationLink { BackupPreferencesView() } label: { Label(L10n.text("备份偏好"), systemImage: "icloud.and.arrow.up") }
                 NavigationLink { BackupScopeView() } label: { Label(L10n.text("备份范围"), systemImage: "rectangle.stack") }
-                Button {
-                    Task {
-                        if let report = await model.reconcileCloudMarks() {
-                            model.notice = L10n.text("核对完成：已删除 {0} · 回收站 {1} · 画质变更 {2}", [String(report.missingCount), String(report.trashedCount), String(report.qualityChangedCount)])
-                        }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(model.reconciling ? L10n.text("核对云端中… {0}/{1}", [String(model.reconcileProcessed), String(model.reconcileTotal)]) : L10n.text("核对云端"), systemImage: "checkmark.icloud")
-                        if let report = model.lastReconcileReport {
-                            Text(L10n.text("上次核对 {0} · 失效 {1}（已删除 {2} / 回收站 {3} / 画质变更 {4}）", [L10n.date(report.checkedAt), String(report.invalidatedCount), String(report.missingCount), String(report.trashedCount), String(report.qualityChangedCount)]))
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .disabled(model.account.isEmpty || !model.initialized || model.reconciling || model.switching || model.storageFailed)
-                .accessibilityIdentifier("settings.reconcileCloud")
                 NavigationLink { NetworkPreferencesView() } label: { Label(L10n.text("网络与后台"), systemImage: "wifi") }
                 NavigationLink { ProxyPreferencesView() } label: { Label(L10n.text("应用内代理"), systemImage: "network") }.accessibilityIdentifier("settings.proxy")
                 NavigationLink { ActivityArchiveSettingsView() } label: { Label(L10n.text("活动记录"), systemImage: "archivebox") }

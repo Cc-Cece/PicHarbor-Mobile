@@ -40,10 +40,6 @@ final class HarborModel: ObservableObject {
     @Published private(set) var enqueueing = false
     @Published private(set) var enqueueProcessed = 0
     @Published private(set) var enqueueTotal = 0
-    @Published private(set) var reconciling = false
-    @Published private(set) var reconcileProcessed = 0
-    @Published private(set) var reconcileTotal = 0
-    @Published private(set) var lastReconcileReport: ReconcileReport?
     @Published private(set) var claiming = false
     @Published private(set) var claimProcessed = 0
     @Published private(set) var claimTotal = 0
@@ -61,7 +57,7 @@ final class HarborModel: ObservableObject {
     private(set) var completedMarks: [String: CompletedMark] = [:]
     private var completedHistoryOffset = 200
     var shouldSuggestCloudClaim: Bool {
-        !account.isEmpty && initialized && !claiming && !enqueueing && !reconciling
+        !account.isEmpty && initialized && !claiming && !enqueueing
             && library.assets.count >= 50 && completedAssets.count < max(10, library.assets.count / 4)
     }
     func stopClaiming() { stopClaim = true }
@@ -520,10 +516,7 @@ final class HarborModel: ObservableObject {
             assetStates[mark.assetID] = AssetBackupState(account: mark.account, revision: mark.assetRevision, state: .completed, created: mark.completedAt, skipped: mark.skippedExisting, liveWarning: mark.liveWarning)
         }
         updateAssetStates(jobs); refreshRecovery()
-        let reports = try await store.load(StoredReconcileReport.self, kind: "reconcile_report")
-        lastReconcileReport = reports.first(where: { $0.account == account })?.report
     }
-    struct StoredReconcileReport: Codable { var account: String; var report: ReconcileReport }
     func scopedBackedUpCount(_ assets: [PHAsset]) -> Int {
         guard !account.isEmpty else { return 0 }
         let policy = settings.mediaPolicy

@@ -425,19 +425,6 @@ struct AssetSnapshot: Codable {
     var accessible: Bool
 }
 
-struct ReconcileReport: Codable, Equatable {
-    var checkedAt: Date
-    var totalChecked: Int
-    var presentCount: Int
-    var rekeyedCount: Int
-    var missingCount: Int
-    var trashedCount: Int
-    var downgradedCount: Int
-    var sizeMismatchCount: Int
-    var invalidatedCount: Int { missingCount + trashedCount + downgradedCount + sizeMismatchCount }
-    var qualityChangedCount: Int { downgradedCount + sizeMismatchCount }
-}
-
 enum ScopeSavePolicy {
     static func shouldScanOnSettingsSave(triggerAutomaticScan: Bool) -> Bool { triggerAutomaticScan }
     static func shouldScanOnAutomaticToggle(previous: Bool, current: Bool) -> Bool { !previous && current }
