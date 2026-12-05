@@ -78,11 +78,11 @@ object LivePhotoPairing {
     fun logical(all:List<MediaEntry>)=all.filter{!it.video||findPhotoPartner(it,all)==null}
     fun folders(media:MediaEntry,all:List<MediaEntry>):Set<String> = setOfNotNull(media.folderKey,
         (if(media.video)findPhotoPartner(media,all) else findPair(media,all))?.folderKey)
-    fun backed(media:MediaEntry,all:List<MediaEntry>,records:Map<String,BackupRecord>):Boolean {
+    fun backed(media:MediaEntry,all:List<MediaEntry>,records:Map<String,BackupRecord>,quality:String?=null):Boolean {
         val own=records[media.id]
-        if(!BackupPolicy.matches(media,own))return false
+        if(!BackupPolicy.matches(media,own,quality))return false
         val partner=if(media.video)findPhotoPartner(media,all) else findPair(media,all)
-        return partner==null||BackupPolicy.matches(partner,records[partner.id])&&own?.remoteKey==records[partner.id]?.remoteKey
+        return partner==null||BackupPolicy.matches(partner,records[partner.id],quality)&&own?.remoteKey==records[partner.id]?.remoteKey
     }
 
     /**

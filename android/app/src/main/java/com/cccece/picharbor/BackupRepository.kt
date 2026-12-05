@@ -15,7 +15,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
 
-data class BackupSubmission(val itemIds:List<String>,val created:Int,val reused:Int)
+data class BackupSubmission(val itemIds:List<String>,val created:Int,val reused:Int,val skippedBackedUp:Int=0)
 
 data class TransferProgress(val job:String="",val item:String="",val name:String="",val phase:String="",val bytes:Long=0,val total:Long=0,val speed:Long=0)
 
@@ -193,6 +193,7 @@ class BackupRepository(private val graph:AppGraph) {
         // unknown-version scope error denies the whole enqueue instead of
         // degrading into "include everything".
         val candidates=ArrayList<MediaEntry>()
+        var skippedBackedUp=0
         for(media in allMedia) {
             if(media.video && LivePhotoPairing.findPhotoPartner(media,allMedia)!=null)continue
             if(explicit!=null) {
@@ -201,7 +202,7 @@ class BackupRepository(private val graph:AppGraph) {
             }
             if(automatic && graph.dao.suppressed(settings.account,media.id,media.modified)>0)continue
             val partner=if(!media.video)LivePhotoPairing.findPair(media,allMedia) else null
-            if(LivePhotoPairing.backed(media,allMedia,known))continue
+            if(LivePhotoPairing.backed(media,allMedia,known,settings.quality)) { skippedBackedUp++; continue }
             if(!settings.includes(media)&&!(partner!=null&&!media.video&&settings.includesFolder(partner)))continue
             when(val decision=ScopePolicy.evaluate(graph.harborCore,settings,media,partner)) {
                 ScopePolicy.ScopeDecision.Included, is ScopePolicy.ScopeDecision.LocalFallback -> {
@@ -234,7 +235,7 @@ class BackupRepository(private val graph:AppGraph) {
                 selected+=item.id;created++
             }
         }
-        if(selected.isEmpty())null else BackupSubmission(selected,created,reused)
+        if(selected.isEmpty())null else BackupSubmission(selected,created,reused,skippedBackedUp)
     }
 
     /**

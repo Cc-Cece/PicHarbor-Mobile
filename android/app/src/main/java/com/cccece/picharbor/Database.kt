@@ -204,7 +204,8 @@ abstract class HarborDatabase : RoomDatabase() {
 }
 
 object BackupPolicy {
-    fun matches(media: MediaEntry, record: BackupRecord?) = record != null && record.remoteKey.isNotBlank() &&
-        record.size == media.size && record.modified == media.modified && record.sha256.isNotBlank()
+    fun matches(media: MediaEntry, record: BackupRecord?, quality: String? = null) = record != null && record.remoteKey.isNotBlank() &&
+        record.size == media.size && record.modified == media.modified && record.sha256.isNotBlank() &&
+        (quality == null || record.quality.isBlank() || record.quality == quality)
     val terminalItems = setOf("done", "exists", "filename_skipped", "failed", "cancelled")
 }

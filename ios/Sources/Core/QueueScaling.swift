@@ -54,23 +54,39 @@ enum QueueScaling {
     }
 }
 
+enum QueueAdmissionDecision: Equatable { case accept, skippedBackedUp, skippedDuplicate }
+
 /// Admission uses sets rather than scanning the persisted queue for each asset.
 struct QueueAdmissionIndex {
     private var known = Set<String>(), active = Set<String>(), preparing = Set<String>()
+    /// Confirmed completed marks only (key = account|assetID|assetRevision|mediaPolicy).
+    /// Failed and cancelled jobs are excluded so manual/incremental runs can retry them.
+    private var backedUp = Set<String>()
     mutating func remember(_ job: BackupJob, account: String, origin: BackupOrigin) {
+        if job.state == .completed { backedUp.insert(job.dedupKey) }
         if job.state != .cancelled || (origin == .automatic && job.activityHidden == true) { known.insert(job.discoveryKey(origin: origin)) }
         if job.state.active || job.state == .queued || job.state == .paused { active.insert(job.dedupKey) }
         if job.account == account && job.canRefreshSource && [.queued, .preparing, .waiting, .paused].contains(job.state) {
             preparing.insert(job.assetID + "|" + job.settings.mediaPolicy)
         }
     }
-    mutating func accept(_ job: BackupJob, origin: BackupOrigin, force: Bool = false, recreate: Bool = false) -> Bool {
+    mutating func rememberBackedUp(dedupKey: String) {
+        backedUp.insert(dedupKey)
+    }
+    func isBackedUp(account: String, assetID: String, assetRevision: String, mediaPolicy: String) -> Bool {
+        backedUp.contains("\(account)|\(assetID)|\(assetRevision)|\(mediaPolicy)")
+    }
+    mutating func evaluate(_ job: BackupJob, origin: BackupOrigin, force: Bool = false, recreate: Bool = false) -> QueueAdmissionDecision {
+        if !force && !recreate && backedUp.contains(job.dedupKey) { return .skippedBackedUp }
         let preparation = job.assetID + "|" + job.settings.mediaPolicy
         guard !preparing.contains(preparation),
               !(origin == .automatic && !force && !recreate && known.contains(job.discoveryKey(origin: origin))),
-              !active.contains(job.dedupKey) else { return false }
+              !active.contains(job.dedupKey) else { return .skippedDuplicate }
         known.insert(job.discoveryKey(origin: origin)); active.insert(job.dedupKey); preparing.insert(preparation)
-        return true
+        return .accept
+    }
+    mutating func accept(_ job: BackupJob, origin: BackupOrigin, force: Bool = false, recreate: Bool = false) -> Bool {
+        evaluate(job, origin: origin, force: force, recreate: recreate) == .accept
     }
 }
 

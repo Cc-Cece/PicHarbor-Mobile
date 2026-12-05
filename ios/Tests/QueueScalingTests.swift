@@ -73,11 +73,61 @@ final class QueueScalingTests: XCTestCase {
         existing.state = .completed
         var manual = QueueAdmissionIndex()
         manual.remember(existing, account: "a", origin: .manual)
-        XCTAssertTrue(manual.accept(existing, origin: .manual), "Manual repeats must reach cloud dedup, not silently vanish")
+        XCTAssertEqual(manual.evaluate(existing, origin: .manual), .skippedBackedUp, "Incremental/manual range enqueue must skip completed same-version marks")
+        XCTAssertTrue(manual.accept(existing, origin: .manual, force: true), "Force retry/recheck bypasses set subtraction")
         existing.state = .queued; existing.removeFromActivity()
         var automatic = QueueAdmissionIndex()
         automatic.remember(existing, account: "a", origin: .automatic)
         XCTAssertFalse(automatic.accept(existing, origin: .automatic))
+    }
+
+    func testSetSubtractionSkipsCompletedAllowsEditRetryForceAndAccountSwitch() {
+        var policy = BackupSettings()
+        var completed = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-1", settings: policy)
+        completed.state = .completed
+        completed.resources = [MediaResource(role: "original.photo", path: "p", name: "a.jpg", remoteKey: "rk-1", confirmed: true, reused: true)]
+
+        var failed = BackupJob(account: "acct-1", assetID: "asset-failed", assetRevision: "rev-1", settings: policy)
+        failed.state = .failed
+
+        var cancelled = BackupJob(account: "acct-1", assetID: "asset-cancelled", assetRevision: "rev-1", settings: policy)
+        cancelled.state = .cancelled
+
+        var index = QueueAdmissionIndex()
+        index.remember(completed, account: "acct-1", origin: .manual)
+        index.remember(failed, account: "acct-1", origin: .manual)
+        index.remember(cancelled, account: "acct-1", origin: .manual)
+
+        // 1. Completed same version (including skippedExisting) -> skippedBackedUp
+        XCTAssertTrue(completed.skippedExisting)
+        let sameCandidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-1", settings: policy)
+        XCTAssertEqual(index.evaluate(sameCandidate, origin: .manual), .skippedBackedUp)
+        XCTAssertTrue(index.isBackedUp(account: "acct-1", assetID: "asset-1", assetRevision: "rev-1", mediaPolicy: policy.mediaPolicy))
+
+        // 2. Edited asset (revision changed) -> accepted
+        let editedCandidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-2", settings: policy)
+        XCTAssertEqual(index.evaluate(editedCandidate, origin: .manual), .accept)
+
+        // 3. Policy changed -> accepted
+        policy.quality = .saver
+        let newPolicyCandidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-1", settings: policy)
+        XCTAssertEqual(index.evaluate(newPolicyCandidate, origin: .manual), .accept)
+
+        // 4. Failed & cancelled jobs are not in backedUp -> accepted for retry
+        let retryFailed = BackupJob(account: "acct-1", assetID: "asset-failed", assetRevision: "rev-1", settings: BackupSettings())
+        XCTAssertEqual(index.evaluate(retryFailed, origin: .manual), .accept)
+        let retryCancelled = BackupJob(account: "acct-1", assetID: "asset-cancelled", assetRevision: "rev-1", settings: BackupSettings())
+        XCTAssertEqual(index.evaluate(retryCancelled, origin: .manual), .accept)
+
+        // 5. Force / recreate bypasses backedUp set
+        XCTAssertEqual(index.evaluate(sameCandidate, origin: .manual, force: true), .accept)
+        var index2 = QueueAdmissionIndex()
+        index2.remember(completed, account: "acct-1", origin: .manual)
+        XCTAssertEqual(index2.evaluate(sameCandidate, origin: .manual, recreate: true), .accept)
+
+        // 6. Account switch invalidates mark
+        let otherAccount = BackupJob(account: "acct-2", assetID: "asset-1", assetRevision: "rev-1", settings: BackupSettings())
+        XCTAssertEqual(index2.evaluate(otherAccount, origin: .manual), .accept)
     }
 
     func testRecoveryAcrossRestartAndAccountIsolation() throws {

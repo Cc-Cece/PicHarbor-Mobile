@@ -371,6 +371,7 @@
 "已允许清理尚未完整验证的 Live Photo，照片和视频仍需通过保存检查。" = "Cleanup of incompletely verified Live Photos is allowed. Both photo and video must still pass saving checks.";
 "已关闭" = "Off";
 "已准备 {0} 项待拉取。" = "Prepared {0} items to fetch.";
+"已加入 {0} · 已跳过已备份 {1} · iCloud 未下载 {2}" = "Queued {0} · Skipped backed up {1} · iCloud not downloaded {2}";
 "已加入 {0} 项指定媒体到拉取队列。" = "Added {0} selected items to the fetch queue.";
 "已加入备份队列 · {0} 项" = "Added to backup queue · {0}";
 "已加入备份队列。" = "Added to backup queue.";

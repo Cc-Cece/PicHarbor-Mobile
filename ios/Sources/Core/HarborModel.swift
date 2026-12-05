@@ -591,28 +591,52 @@ final class HarborModel: ObservableObject {
             admission.remember(existing, account: targetAccount, origin: origin)
             if offset % QueueScaling.chunkSize == 0 { await Task.yield() }
         }
-        var chunk: [BackupJob] = [], added = 0, cloudSkipped = 0
+        var chunk: [BackupJob] = [], added = 0, backedUpSkipped = 0, cloudSkipped = 0
         do {
             for (offset, asset) in assets.enumerated() {
                 guard account == targetAccount, !switching, !stopEnqueue, !Task.isCancelled, !storageFailed else { break }
-                let isLocal = await LocalAvailabilityScanner.shared.isLocallyAvailable(asset)
-                if !isLocal {
-                    cloudSkipped += 1
+                let revision = PhotoLibrary.stamp(asset)
+                if !force && !recreate && admission.isBackedUp(account: targetAccount, assetID: asset.localIdentifier, assetRevision: revision, mediaPolicy: snapshot.mediaPolicy) {
+                    backedUpSkipped += 1
                     if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
+                        if !chunk.isEmpty {
+                            try await store.saveJobs(chunk)
+                            appendJobs(chunk); updateAssetStates(chunk)
+                            added += chunk.count; chunk.removeAll(keepingCapacity: true)
+                        }
                         enqueueProcessed = offset + 1
                         await Task.yield()
                     }
                     continue
                 }
-                var job = BackupJob(account: targetAccount, assetID: asset.localIdentifier, assetRevision: PhotoLibrary.stamp(asset), settings: snapshot)
+                let isLocal = await LocalAvailabilityScanner.shared.isLocallyAvailable(asset)
+                if !isLocal {
+                    cloudSkipped += 1
+                    if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
+                        if !chunk.isEmpty {
+                            try await store.saveJobs(chunk)
+                            appendJobs(chunk); updateAssetStates(chunk)
+                            added += chunk.count; chunk.removeAll(keepingCapacity: true)
+                        }
+                        enqueueProcessed = offset + 1
+                        await Task.yield()
+                    }
+                    continue
+                }
+                var job = BackupJob(account: targetAccount, assetID: asset.localIdentifier, assetRevision: revision, settings: snapshot)
                 job.isLive = asset.mediaSubtypes.contains(.photoLive)
                 job.mediaKind = asset.mediaType == .video ? "video" : "photo"
                 job.albumIDs = membership[asset.localIdentifier] ?? []
                 job.forceUpload = false
                 job.assetCreated = asset.creationDate; job.assetModified = asset.modificationDate
                 job.origin = origin; job.batchID = batch
-                if admission.accept(job, origin: origin, force: force, recreate: recreate) {
+                switch admission.evaluate(job, origin: origin, force: force, recreate: recreate) {
+                case .accept:
                     job.generation = 1; chunk.append(job)
+                case .skippedBackedUp:
+                    backedUpSkipped += 1
+                case .skippedDuplicate:
+                    break
                 }
                 if (offset + 1) % QueueScaling.chunkSize == 0 || offset == assets.count - 1 {
                     if !chunk.isEmpty {
@@ -625,11 +649,14 @@ final class HarborModel: ObservableObject {
                 }
             }
             // A stop/account change keeps only committed chunks, never a partial task.
-            if feedback && added > 0 { queueNoticeCount = added; queueNoticeID = UUID(); notice = L10n.text("已加入备份队列。") }
-            else if feedback && cloudSkipped > 0 && !stopEnqueue && !Task.isCancelled {
-                notice = L10n.text("所选 {0} 项在 iCloud 未下载，请先前往「拉取 iCloud 原图到本地」。", [String(cloudSkipped)])
+            if feedback && !stopEnqueue && !Task.isCancelled {
+                if added > 0 || backedUpSkipped > 0 || cloudSkipped > 0 {
+                    if added > 0 { queueNoticeCount = added; queueNoticeID = UUID() }
+                    notice = L10n.text("已加入 {0} · 已跳过已备份 {1} · iCloud 未下载 {2}", [String(added), String(backedUpSkipped), String(cloudSkipped)])
+                } else {
+                    notice = L10n.text("这些项目已有备份任务或已经完成，请到活动中查看或重试。")
+                }
             }
-            else if feedback && !stopEnqueue && !Task.isCancelled { notice = L10n.text("这些项目已有备份任务或已经完成，请到活动中查看或重试。") }
         } catch { fatalStorage(error) }
         await pump()
     }
