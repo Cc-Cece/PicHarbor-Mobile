@@ -226,15 +226,16 @@ fun PageTitle(title:String,vm:HarborViewModel,root:Boolean=false,close:Boolean=f
 
 }
 @Composable
-fun SettingsRow(title:String,subtitle:String="",icon:ImageVector?=null,enabled:Boolean=true,onClick:()->Unit,leading:@Composable (()->Unit)?=null,trailing:@Composable (()->Unit)?=null) {
+fun SettingsRow(title:String,subtitle:String="",icon:ImageVector?=null,enabled:Boolean=true,emphasized:Boolean=false,onClick:()->Unit,leading:@Composable (()->Unit)?=null,trailing:@Composable (()->Unit)?=null) {
     val remote=(androidx.compose.ui.platform.LocalContext.current.applicationContext as PicHarborApp).graph.remote
     val policyEnabled=LocalRemotePolicyEnabled.current
     val content=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .38f)
+    val titleColor=if(emphasized&&enabled)MaterialTheme.colorScheme.primary else content
     val secondary=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=if(enabled)1f else .38f)
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(enabled=enabled,role=Role.Button,onClick={if(!policyEnabled||RemotePolicies.labels[title]?.let{remote.intercept(it)}!=true)onClick()})
         .heightIn(min=if(subtitle.isEmpty())56.dp else 72.dp).padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         if(leading!=null)leading() else if(icon!=null)LIcon(icon,null,tint=if(enabled)MaterialTheme.colorScheme.primary else content,modifier=Modifier.size(24.dp))
-        Column(Modifier.weight(1f)){LText(title,style=MaterialTheme.typography.bodyLarge,color=content);if(subtitle.isNotEmpty())LText(subtitle,style=MaterialTheme.typography.bodySmall,color=secondary,modifier=Modifier.padding(top=3.dp))}
+        Column(Modifier.weight(1f)){LText(title,style=MaterialTheme.typography.bodyLarge,color=titleColor);if(subtitle.isNotEmpty())LText(subtitle,style=MaterialTheme.typography.bodySmall,color=secondary,modifier=Modifier.padding(top=3.dp))}
         CompositionLocalProvider(LocalContentColor provides secondary) {
             if(trailing!=null)trailing() else LIcon(Icons.Outlined.ChevronRight,null,tint=secondary,modifier=Modifier.size(20.dp))
         }

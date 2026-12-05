@@ -270,7 +270,7 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
             }
         }
         ProductSection {
-            SettingsRow("开始增量备份",icon=Icons.Outlined.Upload,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&vm.engineReady,onClick={confirm=true})
+            SettingsRow("开始增量备份",icon=Icons.Outlined.Upload,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&vm.engineReady,emphasized=true,onClick={confirm=true})
             SettingsRow("开始全量备份",icon=Icons.Outlined.Refresh,enabled=data.settings.account.isNotEmpty()&&!vm.busy&&vm.engineReady,onClick={confirmFullBackup=true})
             SettingsRow("备份范围",icon=Icons.Outlined.Folder,onClick={vm.navigate("folders")})
             SettingsRow("备份偏好",icon=Icons.Outlined.Tune,onClick={vm.navigate("preferences")})
