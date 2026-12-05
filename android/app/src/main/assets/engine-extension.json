@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "harbor_android.py",
-      "sha256": "487d51688ef0e08f72abfb237a9e6d91825fc6b6c7dcafd98328a22a5d0a4fbe"
+      "sha256": "4a1cb258e3a09897e6a5178468c70df21042c86b244622fb632750f392c6a8a5"
     },
     {
       "path": "harbor_android_deadline.py",
