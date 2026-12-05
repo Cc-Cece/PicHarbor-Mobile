@@ -189,8 +189,11 @@ struct BackupDashboard: View {
                 .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.incremental")
                 Button { confirmFullBackup = true } label: {
-                    Label(L10n.text("开始全量备份"), systemImage: "arrow.triangle.2.circlepath.circle")
-                        .foregroundStyle(.secondary)
+                    Label {
+                        Text(L10n.text("开始全量备份")).foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "arrow.triangle.2.circlepath.circle").foregroundStyle(Color.accentColor)
+                    }
                 }
                 .disabled(model.account.isEmpty || !model.initialized || model.enqueueing || model.recoveryRequired)
                 .accessibilityIdentifier("backup.full")
