@@ -9,15 +9,13 @@ class CompletedCountMonotonicityTest {
     private fun makeMedia(index: Int): MediaEntry = MediaEntry(
         id = "media-$index",
         name = "IMG_$index.jpg",
-        bucketId = "b1",
-        folderName = "Camera",
-        relativePath = "DCIM/Camera/",
         mime = "image/jpeg",
-        video = false,
         size = 1024L,
         modified = 1_700_000_000L + index,
         captured = 1_700_000_000L + index,
-        source = "mediastore",
+        folderKey = "b1",
+        folderName = "Camera",
+        source = "media",
         seenAt = 1_700_000_000L
     )
 
@@ -31,7 +29,7 @@ class CompletedCountMonotonicityTest {
         modified = media.modified,
         quality = "original",
         origin = "uploaded",
-        backedAt = 1_700_000_100L
+        verifiedAt = 1_700_000_100L
     )
 
     private fun makeItem(id: String, media: MediaEntry, state: String, hidden: Boolean = false): BackupItem = BackupItem(
