@@ -179,7 +179,7 @@
 "先测试启动应用，再逐个测试候选。返回 PicHarbor 后记录实际打开的页面。系统接受链接不代表已到达目标页面。" = "Test app launch first, then each candidate. Return to PicHarbor to record the page that opened. System acceptance does not prove the target page opened.";
 "光圈" = "Aperture";
 "全局兜底策略" = "Global fallback policy";
-"全选" = "Select all";
+"全选" = "Select All";
 "全选已通过" = "Select all eligible";
 "全选未下载" = "Select All Cloud-Only";
 "全部" = "All";
@@ -254,7 +254,7 @@
 "发送范围" = "Send selection";
 "取消" = "Cancel";
 "取消任务" = "Cancel task";
-"取消全选" = "Deselect all";
+"取消全选" = "Deselect All";
 "取消归档" = "Unarchive";
 "取消归档全部" = "Unarchive all in view";
 "取消归档当前已完成记录" = "Unarchive completed records in this view";
@@ -501,6 +501,7 @@
 "扫描电脑二维码" = "Scan the computer QR code";
 "扫码添加订阅" = "Scan Subscription QR Code";
 "批次" = " batch";
+"拉取" = "Fetch";
 "拉取 iCloud 原图到本地" = "Fetch iCloud Originals";
 "拉取原图" = "Fetch";
 "拉取原图到本地" = "Fetch Originals";

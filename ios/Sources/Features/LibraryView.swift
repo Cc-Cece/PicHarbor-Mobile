@@ -81,10 +81,25 @@ struct LibraryView: View {
                     }
                 }
                 if selecting {
-                    HStack(spacing: 10) {
-                        Text(L10n.text("已选择 {0} 项", [String(describing: selected.count)])).font(.subheadline)
-                        Spacer()
-                        Button(L10n.text("拉取原图到本地"), systemImage: "icloud.and.arrow.down") {
+                    let visibleIDs = Set(assets.map(\.localIdentifier))
+                    let allVisibleSelected = !visibleIDs.isEmpty && visibleIDs.isSubset(of: selected)
+                    HStack(spacing: 8) {
+                        Text(L10n.text("已选择 {0} 项", [String(describing: selected.count)]))
+                            .font(.subheadline)
+                            .lineLimit(1)
+                        Button(allVisibleSelected ? L10n.text("取消全选") : L10n.text("全选")) {
+                            if allVisibleSelected {
+                                selected.subtract(visibleIDs)
+                            } else {
+                                selected.formUnion(visibleIDs)
+                            }
+                        }
+                        .font(.subheadline)
+                        .buttonStyle(.borderless)
+                        .disabled(visibleIDs.isEmpty)
+                        .accessibilityIdentifier("library.selectAll")
+                        Spacer(minLength: 4)
+                        Button(L10n.text("拉取"), systemImage: "icloud.and.arrow.down") {
                             let picked = model.library.assets.filter { selected.contains($0.localIdentifier) }
                             let completedIDs = Set(model.library.assets.filter {
                                 model.completedAssets.containsAssetID($0.localIdentifier, account: model.account)
@@ -93,9 +108,15 @@ struct LibraryView: View {
                             selecting = false
                             selected = []
                             openCloudFetch = true
-                        }.buttonStyle(.bordered).disabled(selected.isEmpty)
-                        Button(L10n.text("备份"), systemImage: "icloud.and.arrow.up") { confirm = true }.buttonStyle(.borderedProminent).disabled(selected.isEmpty || model.account.isEmpty)
-                    }.padding().background(.bar)
+                        }.buttonStyle(.bordered).disabled(selected.isEmpty).accessibilityIdentifier("library.fetch")
+                        Button(L10n.text("备份"), systemImage: "icloud.and.arrow.up") { confirm = true }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(selected.isEmpty || model.account.isEmpty)
+                            .accessibilityIdentifier("library.backup")
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(.bar)
                 }
             } else {
                 ContentUnavailableView {
@@ -123,7 +144,6 @@ struct LibraryView: View {
                 Menu { Picker(L10n.text("媒体类型"), selection: $filter) { Text(L10n.text("全部")).tag("all"); Text(L10n.text("照片")).tag("photo"); Text(L10n.text("视频")).tag("video"); Text("Live Photo").tag("live") } } label: { Image(systemName: "line.3.horizontal.decrease.circle") }.accessibilityLabel(L10n.text("筛选照片"))
             }
             ToolbarItem(placement: .topBarTrailing) { Button(selecting ? L10n.text("完成") : L10n.text("选择")) { selecting.toggle(); if !selecting { selected = [] } } }
-            if selecting { ToolbarItem(placement: .bottomBar) { Button(L10n.text("选择当前范围全部")) { selected.formUnion(assets.map(\.localIdentifier)) } } }
         }
         .navigationDestination(isPresented: $openCloudFetch) { CloudFetchView() }
         .sheet(item: $detail) { item in NavigationStack { AssetDetailView(asset: item.asset) }.environmentObject(model) }
@@ -163,7 +183,7 @@ private struct PhotoGrid: UIViewRepresentable {
             guard let id = context.coordinator.dataSource?.itemIdentifier(for: path),
                   let asset = context.coordinator.assetsByID[id],
                   let cell = grid.cellForItem(at: path) as? PhotoCell else { continue }
-            cell.badge.text = selecting ? (selected.contains(id) ? "✓" : "○") : ""
+            cell.applySelection(selecting: selecting, selected: selected.contains(id))
             cell.applyState(state(for: asset), selecting: selecting, skipped: states[id]?.skipped == true, warning: states[id]?.liveWarning == true)
             cell.accessibilityTraits = selected.contains(id) ? [.button, .selected] : .button
         }
@@ -184,7 +204,7 @@ private struct PhotoGrid: UIViewRepresentable {
                 let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "photo", for: indexPath) as! PhotoCell
                 guard let self, let asset = self.assetsByID[id] else { return cell }
                 cell.configure(asset, manager: self.parent.manager)
-                cell.badge.text = self.parent.selecting ? (self.parent.selected.contains(id) ? "✓" : "○") : ""
+                cell.applySelection(selecting: self.parent.selecting, selected: self.parent.selected.contains(id))
                 cell.applyState(self.parent.state(for: asset), selecting: self.parent.selecting, skipped: self.parent.states[id]?.skipped == true, warning: self.parent.states[id]?.liveWarning == true)
                 cell.accessibilityTraits = self.parent.selected.contains(id) ? [.button, .selected] : .button
                 return cell
@@ -259,7 +279,7 @@ private final class PhotoCell: UICollectionViewCell {
         c.countLimit = 800
         return c
     }()
-    let image = UIImageView(), badge = UILabel(), subtitle = UILabel()
+    let image = UIImageView(), selectionBadge = UIView(), selectionIcon = UIImageView(), subtitle = UILabel()
     let cloud = UIImageView()
     var request: PHImageRequestID?
     var representedID = ""
@@ -267,19 +287,47 @@ private final class PhotoCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         image.contentMode = .scaleAspectFill; image.clipsToBounds = true; image.backgroundColor = .secondarySystemBackground
-        badge.textColor = .white; badge.font = .systemFont(ofSize: 25, weight: .bold); badge.textAlignment = .right
+        selectionBadge.layer.cornerRadius = 12
+        selectionBadge.layer.shadowColor = UIColor.black.cgColor
+        selectionBadge.layer.shadowOpacity = 0.45
+        selectionBadge.layer.shadowRadius = 2
+        selectionBadge.layer.shadowOffset = CGSize(width: 0, height: 1)
+        selectionBadge.isHidden = true
+        selectionBadge.isUserInteractionEnabled = false
+        selectionIcon.contentMode = .scaleAspectFit
+        selectionIcon.tintColor = .white
+        selectionIcon.translatesAutoresizingMaskIntoConstraints = false
+        selectionBadge.addSubview(selectionIcon)
         subtitle.textColor = .white; subtitle.font = .preferredFont(forTextStyle: .caption2); subtitle.adjustsFontForContentSizeCategory = true
         cloud.tintColor = .white; cloud.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.8); cloud.layer.cornerRadius = 5; cloud.contentMode = .scaleAspectFit
-        for view in [image, badge, subtitle, cloud] { view.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(view) }
+        for view in [image, selectionBadge, subtitle, cloud] { view.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(view) }
         NSLayoutConstraint.activate([
             image.topAnchor.constraint(equalTo: contentView.topAnchor), image.leadingAnchor.constraint(equalTo: contentView.leadingAnchor), image.trailingAnchor.constraint(equalTo: contentView.trailingAnchor), image.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            badge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6), badge.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            selectionBadge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6), selectionBadge.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
+            selectionBadge.widthAnchor.constraint(equalToConstant: 24), selectionBadge.heightAnchor.constraint(equalToConstant: 24),
+            selectionIcon.centerXAnchor.constraint(equalTo: selectionBadge.centerXAnchor), selectionIcon.centerYAnchor.constraint(equalTo: selectionBadge.centerYAnchor),
+            selectionIcon.widthAnchor.constraint(equalToConstant: 14), selectionIcon.heightAnchor.constraint(equalToConstant: 14),
             subtitle.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6), subtitle.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
             cloud.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6), cloud.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6), cloud.widthAnchor.constraint(equalToConstant: 25), cloud.heightAnchor.constraint(equalToConstant: 22)
         ])
         isAccessibilityElement = true; accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    func applySelection(selecting: Bool, selected: Bool) {
+        selectionBadge.isHidden = !selecting
+        guard selecting else { return }
+        if selected {
+            selectionBadge.backgroundColor = .systemBlue
+            selectionBadge.layer.borderColor = UIColor.white.cgColor
+            selectionBadge.layer.borderWidth = 1.5
+            selectionIcon.image = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
+        } else {
+            selectionBadge.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+            selectionBadge.layer.borderColor = UIColor.white.withAlphaComponent(0.95).cgColor
+            selectionBadge.layer.borderWidth = 1.8
+            selectionIcon.image = nil
+        }
+    }
     func applyState(_ state: JobState?, selecting: Bool, skipped: Bool = false, warning: Bool = false) {
         cloud.isHidden = selecting || state == nil || state == .cancelled
         accessibilityValue = state == .completed && skipped ? L10n.text("已存在，跳过") : state?.title
