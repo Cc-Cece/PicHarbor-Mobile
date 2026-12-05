@@ -103,6 +103,11 @@ jobs:
           swiftc Sources/Core/RemoteRefreshCoordinator.swift tools/test_remote_refresh.swift -o "$RUNNER_TEMP/remote-refresh-tests"
           "$RUNNER_TEMP/remote-refresh-tests"
 
+      - name: Check LiveLink two-step state machine
+        run: |
+          swiftc Sources/Core/LiveLinkConnectionState.swift tools/test_livelink_two_step.swift -o "$RUNNER_TEMP/livelink-two-step-tests"
+          "$RUNNER_TEMP/livelink-two-step-tests"
+
       - name: Build unsigned .app
         env:
           SCHEME: ${{ steps.app.outputs.name }}

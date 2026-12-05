@@ -10,11 +10,13 @@ struct LiveLinkConnection: Equatable {
     var name: String
 }
 
-struct SavedComputer: Codable, Equatable {
-    var host: String
-    var port: Int
-    var fingerprint: String
-    var name: String
+struct LiveLinkHelloResult: Equatable {
+    var archiveId: String?
+    var deliver: String?
+    var conflict: Bool
+    var temporary: Bool
+    var temporaryArchiveId: String?
+    var capabilities: [String]
 }
 
 struct LiveLinkIdentity {
@@ -274,21 +276,32 @@ final class LiveLinkHTTP: @unchecked Sendable {
         if saved?.fingerprint == fingerprint || target.code.isEmpty {
             do {
                 return try await session(host: target.host, port: target.port, fingerprint: fingerprint, identity: identity, previousName: saved?.name)
+            } catch LiveLinkFailure.pairingInvalid where target.code.count == 6 {
+                // The computer no longer accepts this device key. Pair again when a code is available.
             } catch LiveLinkFailure.rejected where target.code.count == 6 {
                 // The computer no longer accepts this device key. Pair again when a code is available.
             }
         }
-        guard target.code.count == 6 else { throw LiveLinkFailure.rejected }
+        guard target.code.count == 6 else { throw LiveLinkFailure.pairingInvalid }
         return try await pair(host: target.host, port: target.port, fingerprint: fingerprint, code: target.code, identity: identity, deviceName: deviceName)
     }
 
-    func hello(connection: LiveLinkConnection, archiveId: String?, directoryReady: Bool, unreadable: Bool, name: String) async throws -> (deliver: String?, conflict: Bool, capabilities: [String]) {
-        let body = try JSONEncoder().encode(LiveLinkHelloBody(archiveId: archiveId, name: name, platform: "ios", directory: directoryReady, unreadable: unreadable))
+    func hello(connection: LiveLinkConnection, archiveId: String?, directoryReady: Bool, unreadable: Bool, name: String, model: String) async throws -> LiveLinkHelloResult {
+        let body = try JSONEncoder().encode(LiveLinkHelloBody(archiveId: archiveId, name: name, platform: "ios", model: model, directory: directoryReady, unreadable: unreadable))
         let (status, data, _) = try await send(method: "POST", path: "/v1/hello", host: connection.host, port: connection.port,
                                                pin: .full(connection.fingerprint), token: connection.token, body: body,
                                                contentType: "application/json", timeout: 20)
+        if status == 401 { throw LiveLinkFailure.pairingInvalid }
         guard status == 200, let decoded = try? JSONDecoder().decode(LiveLinkHelloResponse.self, from: data) else { throw LiveLinkFailure.rejected }
-        return (decoded.deliver, decoded.conflict == true, decoded.capabilities ?? [])
+        let isTemporary = decoded.temporary ?? (decoded.archiveId == nil || DeviceCodeIdentity.isTemporaryDeviceId(decoded.archiveId))
+        return LiveLinkHelloResult(
+            archiveId: decoded.archiveId,
+            deliver: decoded.deliver,
+            conflict: decoded.conflict == true,
+            temporary: isTemporary,
+            temporaryArchiveId: decoded.temporaryArchiveId,
+            capabilities: decoded.capabilities ?? []
+        )
     }
 
     func catalogRequest(connection: LiveLinkConnection) async throws -> LiveLinkCatalogRequest {
@@ -417,7 +430,7 @@ final class LiveLinkHTTP: @unchecked Sendable {
         let (status, data, seen) = try await send(method: "POST", path: "/v1/session", host: host, port: port, pin: .full(fingerprint),
                                                   token: nil, body: body, contentType: "application/json", timeout: 45)
         guard seen == fingerprint else { throw LiveLinkFailure.pin }
-        if status == 401 { throw LiveLinkFailure.rejected }
+        if status == 401 { throw LiveLinkFailure.pairingInvalid }
         guard status == 200, let decoded = try? JSONDecoder().decode(LiveLinkSessionResponse.self, from: data),
               !decoded.token.isEmpty, !decoded.token.contains(where: \.isNewline) else { throw LiveLinkFailure.rejected }
         let name = displayName(decoded.name, fallback: previousName ?? host)
@@ -587,6 +600,7 @@ private struct LiveLinkHelloBody: Codable {
     var archiveId: String?
     var name: String
     var platform: String
+    var model: String
     var directory: Bool
     var unreadable: Bool
     var capabilities: [String] = ["scope2", "catalog2"]
@@ -596,6 +610,8 @@ private struct LiveLinkHelloResponse: Codable {
     var archiveId: String?
     var deliver: String?
     var conflict: Bool?
+    var temporary: Bool?
+    var temporaryArchiveId: String?
     var capabilities: [String]?
 }
 

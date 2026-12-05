@@ -3,6 +3,8 @@ import CryptoKit
 
 enum LiveLinkFailure: Error, LocalizedError {
     case pin
+    case pairingInvalid
+    case incompatible
     case qr
     case form
     case network
@@ -12,10 +14,12 @@ enum LiveLinkFailure: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .pin: return L10n.text("配对码或证书不一致")
+        case .pin: return L10n.text("电脑证书不符，请重新扫码配对。")
+        case .pairingInvalid: return L10n.text("配对已失效，请重新扫码配对。")
+        case .incompatible: return L10n.text("电脑端版本不兼容，请更新 PicHarbor。")
         case .qr: return L10n.text("这不是连接电脑的二维码。")
         case .form: return L10n.text("请填写局域网地址、端口、证书前 16 位和 6 位配对码。")
-        case .network: return L10n.text("网络请求失败，请检查网络后重试。")
+        case .network: return L10n.text("无法连接电脑，请检查电脑是否在线及网络设置。")
         case .rejected: return L10n.text("电脑拒绝了这次传输。")
         case .identity: return L10n.text("无法访问安全凭据存储。")
         case .file: return L10n.text("无法读取原件或写入暂存文件，请检查空间与照片权限。")

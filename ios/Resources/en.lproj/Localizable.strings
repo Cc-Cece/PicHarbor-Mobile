@@ -64,6 +64,7 @@
 "严格" = "Strict";
 "严格查询次数" = "Strict checks";
 "临时测试页面，确认后会移除。除应用启动链接外，以下路径均为猜测，尚无已验证的释放空间直达链接。" = "This temporary page will be removed after testing. All paths except the app launch link are guesses. No direct Free up space link has been verified.";
+"临时设备" = "Temporary Device";
 "为避免恢复大量任务时卡顿，已暂缓自动备份。可以先查看任务，再继续备份。" = "Automatic backups are on hold while you review the large queue. Review your tasks, then continue when ready.";
 "也可以取消后导入已有 gpmc 凭据。" = "You can also cancel and import existing gpmc credentials.";
 "也可以打开 Google 相册，点击头像 → Google 相册设定 → 应用程序与装置 → 释放空间。" = "Or open Google Photos and tap your profile picture → Google Photos settings → Apps and devices → Free up space.";
@@ -121,6 +122,7 @@
 "代理组件开源许可" = "Proxy component licenses";
 "代理连接测试通过。" = "The proxy connection test passed.";
 "以上路径来自关闭备份时的真机测试。菜单名称和位置可能随版本或语言变化，请确认 Google 相册当前使用的是备份账号。" = "This path was tested with backup turned off. Menu names and locations may vary by version or language. Make sure Google Photos uses the account you backed up to.";
+"以临时设备继续传输" = "Continue as Temporary Device";
 "任务" = "Task";
 "任务可单独设置。测速不会中断正在上传的文件；仅在允许时使用直连。" = "Tasks can override these settings. Tests do not interrupt uploads. Direct connections require permission.";
 "任务存储不可用，已停止新任务：{0}" = "Task storage is unavailable. New tasks stopped: {0}";
@@ -137,6 +139,7 @@
 "优先拉取未备份项" = "Prioritize unbacked-up items";
 "传到这台电脑" = "Send to this computer";
 "传输中" = "Uploading";
+"传输中断开连接，已返回连接步骤。" = "Disconnected during transfer. Returned to the connection step.";
 "传输到电脑" = "Transfer to computer";
 "传输原始配对资源" = "Upload paired originals";
 "传输状态" = "Transfer status";
@@ -253,6 +256,7 @@
 "取消归档全部" = "Unarchive all in view";
 "取消归档当前已完成记录" = "Unarchive completed records in this view";
 "取消归档所选" = "Unarchive selected";
+"取消连接" = "Cancel Connection";
 "取消选择此项目" = "Deselect this item";
 "受系统限制" = "Restricted by iPhone";
 "另有 {0} 个节点暂不可用，可在配置详情查看。" = "{0} more nodes are unavailable. See configuration details.";
@@ -402,7 +406,9 @@
 "已测速 {0} / {1} 个节点" = "Tested {0} / {1} nodes";
 "已确认云端保存" = "Cloud saving confirmed";
 "已确认动态处理完成" = "Motion processing confirmed";
+"已绑定 · {0}" = "Bound · {0}";
 "已跳过 {0} 项仅保存在 iCloud 的原件" = "Skipped {0} originals that are only in iCloud";
+"已连接" = "Connected";
 "已连接 {0}" = "Connected to {0}";
 "已退出后台" = "Removed from app switcher";
 "已退出，设备上的历史记录保留并按账号隔离。" = "Signed out. History is kept separately for each account.";
@@ -413,6 +419,7 @@
 "已重新查询云端，请查看记录状态。" = "Cloud checked again. See the record status.";
 "已降低清理核验强度" = "Cleanup verification reduced";
 "并发模式" = "Concurrency mode";
+"序列号格式不正确，请复制完整的设备序列号（至少 6 位字母或数字）。" = "Invalid serial number format. Copy the full device serial number (at least 6 letters or digits).";
 "应用内代理" = "In-App Proxy";
 "应用内代理（验证）" = "In-app proxy (preview)";
 "应用初始化尚未完成。请检查运行环境后重试。" = "The app is still starting. Check the runtime and retry.";
@@ -442,6 +449,7 @@
 "归档当前已完成记录" = "Archive completed records in this view";
 "归档所选" = "Archive selected";
 "归档记录" = "Archived records";
+"当前处于临时设备模式，传输的照片将存入临时设备目录。绑定设备身份后将自动切换为已绑定状态。" = "Currently using temporary device mode. Transferred photos will be saved in the temporary device folder until you bind this device.";
 "当前状态" = "Current status";
 "当前策略使用直连。" = "The current policy uses a direct connection.";
 "当前筛选 {0} 项" = "Filtered: {0}";
@@ -511,7 +519,11 @@
 "文件上传" = "File uploads";
 "文件处理上限（分钟）" = "File time limit (minutes)";
 "文件已传输，云端尚未确认为动态照片。稍后重试会重新检查，不重复上传。" = "Files uploaded. The cloud has not confirmed the motion photo yet. Retry checks again without uploading again.";
+"断开后可重新扫码连接其他电脑，已发送的文件会保留。" = "After disconnecting, you can scan another computer. Sent files are kept.";
+"断开并重新扫码" = "Disconnect and Scan Again";
+"断开连接" = "Disconnect";
 "无法保存或读取上传响应文件。请检查本机空间，再重新准备此任务。" = "Could not read or save the upload response. Check free space and prepare this task again.";
+"无法写入设备身份文件，请检查可用空间后重试。" = "Could not write the device identity file. Check available storage and try again.";
 "无法取得同一版本的完整 Live Photo 资源。" = "The complete photo and video for this Live Photo version are unavailable.";
 "无法唯一确认照片与视频的配对关系，已分别保留原文件。" = "The photo and video cannot be paired unambiguously. Original files are preserved separately.";
 "无法恢复此任务的照片版本。请从照片页面重新备份；已有云端内容保留。" = "This task's photo version cannot be recovered. Back it up again from Photos. Existing cloud content is kept.";
@@ -526,6 +538,7 @@
 "无法读取图片，请选择另一张二维码图片。" = "Could not read the image. Choose another QR code image.";
 "无法读取已保存的识别结果，请重新创建备份任务。" = "The saved format decision could not be read. Please create a new backup task.";
 "无法读取这项照片，请检查相册访问权限。" = "This photo could not be read. Check Photos access.";
+"无法连接电脑，请检查电脑是否在线及网络设置。" = "Could not reach the computer. Check that it is online and on the same network.";
 "无线传输仅发送本地原图，当前范围将跳过约 {0} 个 iCloud 未下载项。" = "Wireless transfer sends local originals only. About {0} iCloud-only items in this scope will be skipped.";
 "无进展超时（秒）" = "No-progress timeout (seconds)";
 "日志保留" = "Log retention";
@@ -562,6 +575,8 @@
 "曝光补偿" = "Exposure compensation";
 "更多" = "More";
 "更多操作" = "More actions";
+"更换电脑 / 断开" = "Switch Computer / Disconnect";
+"更换电脑或断开连接？" = "Switch computer or disconnect?";
 "更新成功：{0}" = "Updated: {0}";
 "更新订阅" = "Update Subscription";
 "更新记录" = "Update History";
@@ -587,6 +602,7 @@
 "未能打开应用" = "App did not open";
 "未能识别图片，请换一张清晰的二维码图片。" = "Could not recognize the image. Try a clearer QR code image.";
 "未能读取配置文件。" = "Could not read the configuration file.";
+"未能通过原地址或局域网发现找到电脑，请重试或重新扫码连接。" = "Could not reach the computer at its saved address or via local network discovery. Retry or scan the QR code again.";
 "未获得相机权限，仍可从相册选择二维码。" = "Camera access is unavailable. You can still choose a QR code from Photos.";
 "未连接" = "Not connected";
 "本地" = "Local";
@@ -636,6 +652,7 @@
 "正在处理" = "Processing";
 "正在处理，请稍候…" = "Working, please wait…";
 "正在导入…" = "Importing…";
+"正在局域网查找电脑…" = "Looking for your computer on the local network...";
 "正在应用网络设置，请稍后继续任务。" = "Applying connection settings. Resume the task shortly.";
 "正在提交云端记录" = "Saving cloud record";
 "正在查询云端内容" = "Checking cloud content";
@@ -722,8 +739,15 @@
 "生效策略" = "Effective policy";
 "用数据线连接，并打开电脑上的 PicHarbor。" = "Connect with a cable and open PicHarbor on the computer.";
 "电脑" = "Computer";
+"电脑不在线" = "Computer Offline";
+"电脑不在线或 IP 已变更" = "Computer Offline or IP Changed";
+"电脑已重置配对记录，请重新扫描电脑二维码配对。" = "The computer reset its pairing record. Scan the QR code on your computer to pair again.";
 "电脑拒绝了这次传输。" = "The computer rejected this transfer.";
 "电脑没有确认" = "The computer did not confirm";
+"电脑端版本不兼容" = "Incompatible Computer Version";
+"电脑端版本不兼容，请更新 PicHarbor。" = "The computer app version is incompatible. Update PicHarbor.";
+"电脑证书不符" = "Certificate Mismatch";
+"电脑证书不符，请重新扫码配对。" = "The computer certificate does not match. Scan the QR code again to pair.";
 "界面" = "Interface";
 "界面样本 Live Photo" = "Sample Live Photo";
 "界面样本视频" = "Sample video";
@@ -731,6 +755,7 @@
 "登录凭据无效。" = "Invalid sign-in credentials.";
 "登录页面已停止，请重新加载后继续。" = "The sign-in page stopped. Reload to continue.";
 "目标电脑" = "Destination computer";
+"目标电脑的证书指纹与已保存记录不一致，请重新扫码确认。" = "The computer's certificate fingerprint does not match the saved record. Scan the QR code again to confirm.";
 "直连" = "Direct";
 "相册权限受限" = "Photos Access Restricted";
 "相册访问" = "Photos access";
@@ -765,7 +790,10 @@
 "空间不足，无法准备原件或系统后台传输副本。请释放空间后继续。" = "Not enough space to prepare files for upload. Free up space to continue.";
 "空间清理核验" = "Cleanup verification";
 "立即检查保存结果" = "Check saved content now";
+"立即绑定设备身份" = "Bind Device Identity Now";
 "端口" = "Port";
+"第一步 · 连接电脑" = "Step 1 · Connect Computer";
+"第二步 · 传输" = "Step 2 · Transfer";
 "等待 Live Photo 完整验证" = "Waiting for full Live Photo verification";
 "等待 Wi-Fi" = "Waiting for Wi-Fi";
 "等待上传队列腾出空间。" = "Waiting for space in the upload queue.";
@@ -779,6 +807,8 @@
 "筛选照片" = "Filter photos";
 "管理" = "Manage";
 "管理授权内容" = "Manage allowed photos";
+"粘贴" = "Paste";
+"粘贴本机序列号" = "Paste Device Serial Number";
 "粘贴登录凭据" = "Paste sign-in credentials";
 "系统保留了这项照片" = "iPhone kept this photo";
 "系统已完成删除请求" = "iPhone completed the deletion";
@@ -786,6 +816,8 @@
 "系统未能打开此链接" = "System could not open this link";
 "系统错误" = "System error";
 "约 {0}" = "About {0}";
+"绑定设备身份" = "Bind Device Identity";
+"绑定请求失败，请检查网络连接后重试。" = "Identity binding failed. Check your network connection and try again.";
 "结束日期" = "End date";
 "结果仅保存在本机，不自动发送。反馈时请补充 Google 相册版本；不需要提供账号或登录凭据。" = "Results stay on this device and are not sent automatically. Include your Google Photos version when reporting. No account or login credentials are needed.";
 "统计中…" = "Counting…";
@@ -859,6 +891,8 @@
 "语言" = "Language";
 "请允许访问所选照片，然后重新选择。" = "Allow access to the selected photo, then select it again.";
 "请先在设置中连接 Google 账号。" = "Connect a Google account in Settings first.";
+"请先完成第一步连接电脑，连接成功后即可选择范围并开始传输。" = "Complete Step 1 to connect your computer, then choose a scope and start transferring.";
+"请先完成设备身份绑定，或选择「以临时设备继续传输」以启用传输。" = "Bind your device identity or choose \"Continue as Temporary Device\" to enable transfer.";
 "请先导入代理配置。" = "Import a proxy configuration first.";
 "请先扫码或填写连接信息。" = "Scan a QR code or enter the connection details first.";
 "请先暂停备份，再更新或切换配置。" = "Pause backups before updating or switching configurations.";
@@ -867,14 +901,17 @@
 "请先连接 Google 账号。" = "Connect a Google account first.";
 "请先配对这台电脑，再用数据线连接一次。" = "Pair with this computer first, then connect the cable once.";
 "请再配对一次这台电脑。" = "Pair with this computer again.";
+"请前往 iPhone「设置 → 通用 → 关于本机」长按复制序列号，粘贴到下方即可绑定设备身份。" = "Open iPhone Settings -> General -> About, touch and hold Serial Number to copy it, then paste it below to bind this device.";
 "请在 Google 相册中登录与 PicHarbor 备份时相同的 Google 账号。" = "Sign in to Google Photos with the same Google Account you use for backups in PicHarbor.";
 "请填写反馈内容，并检查附件后重试。" = "Enter your feedback and check the attachments before trying again.";
 "请填写局域网地址、端口、证书前 16 位和 6 位配对码。" = "Enter the LAN address, port, the first 16 characters of the certificate, and the 6-digit pairing code.";
+"请将电脑端和手机端 PicHarbor 更新到最新版本。" = "Update both PicHarbor Desktop and Mobile to the latest version.";
 "请检查照片权限、网络和可用空间后重试。" = "Check photo access, your connection and available storage, then try again.";
 "请求相册访问" = "Request Photos access";
 "请确认 Google 相册当前使用的是备份账号。菜单名称和位置可能因版本或语言有所不同。" = "Make sure Google Photos is using the account you backed up to. Menu names and locations may vary by version or language.";
 "请确认已安装 Google 相册，也可以从主屏幕手动打开。" = "Make sure Google Photos is installed. You can also open it from your Home Screen.";
 "请确认已安装 Google 相册，也可以按“其他打开方式”中的步骤进入。" = "Make sure Google Photos is installed, or follow the steps under Other ways to open.";
+"请确认电脑端 PicHarbor 已打开无线传输页面，且与手机在同一局域网。" = "Make sure PicHarbor is open to Wireless Link on your computer and both devices are on the same local network.";
 "请等待当前检查或设置更新结束。" = "Wait for the current check or settings update to finish.";
 "请等待照片核验或清理完成后连接账号。" = "Wait for photo checking or cleanup before connecting an account.";
 "请输入 1–90 的整数。" = "Enter a whole number from 1 to 90.";
@@ -905,6 +942,7 @@
 "路径猜测，未经验证" = "Guessed path; unverified";
 "跳过原件访问与大小检查" = "Original access and size checks skipped";
 "跳过最新云端状态检查" = "Latest cloud status check skipped";
+"身份未绑定" = "Identity Unbound";
 "输入：我已了解风险" = "Enter: I understand the risk";
 "运行环境检查通过，请连接 Google 账号。" = "Runtime check passed. Connect a Google account.";
 "近期连接失败，稍后重试。" = "Connection recently failed. Retry shortly.";
@@ -921,6 +959,7 @@
 "连接 Google 账号，开始备份你的照片与视频。" = "Connect a Google account to back up your photos and videos.";
 "连接信息可在电脑版的接收页面查看。已配对的电脑无需再次填写配对码。" = "Find these details on the computer’s receive page. A paired computer does not need a new pairing code.";
 "连接信息已就绪，点击开始发送后等待电脑确认。" = "Connection details are ready. Start sending, then approve on your computer.";
+"连接失败" = "Connection Failed";
 "连接失败时" = "When Connection Fails";
 "连接已保存的电脑" = "Connect to the saved computer";
 "连接已有凭据" = "Connect with existing credentials";
@@ -954,6 +993,8 @@
 "部分原件未能发送，可重新发起重试。" = "Some originals could not be sent. Start again to retry.";
 "部分原件未能发送，请检查权限及云端原件设置后重试。" = "Some originals could not be sent. Check access and cloud-original settings, then retry.";
 "配对信息" = "Pairing details";
+"配对已失效" = "Pairing Expired";
+"配对已失效，请重新扫码配对。" = "Pairing is no longer valid. Scan the QR code again to pair.";
 "配对码" = "Pairing code";
 "配对码或证书不一致" = "The pairing code or certificate does not match";
 "配对确认" = "Pairing confirmed";
@@ -974,6 +1015,7 @@
 "重新准备此任务" = "Prepare this task again";
 "重新准备此任务？" = "Prepare this task again?";
 "重新加载" = "Reload";
+"重新扫码" = "Scan Again";
 "重新按内容核验" = "Check content again";
 "重新检查" = "Check again";
 "重新检查兼容性" = "Recheck Compatibility";

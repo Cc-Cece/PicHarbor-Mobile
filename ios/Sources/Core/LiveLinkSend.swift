@@ -230,6 +230,10 @@ enum LiveLinkFiles {
 final class LiveLinkController: ObservableObject {
     static let shared = LiveLinkController()
     @Published var saved: SavedComputer?
+    @Published var connectionPhase: LiveLinkConnectionPhase = .unpaired
+    @Published var disconnectedDuringTransfer = false
+    @Published var bindingBusy = false
+    @Published var bindingError = ""
     @Published var busy = false
     @Published var status = ""
     @Published var message = ""
@@ -244,6 +248,8 @@ final class LiveLinkController: ObservableObject {
     @Published var incomingTitle = ""
     @Published var incomingScope: String?
     @Published var incomingReady = false
+    private var stateMachine = LiveLinkStateMachine()
+    private var connectTask: Task<Void, Never>?
     private var task: Task<Void, Never>?
     private var presenceTask: Task<Void, Never>?
     private var run = 0
@@ -255,16 +261,201 @@ final class LiveLinkController: ObservableObject {
     private let http = LiveLinkHTTP()
     private let cache = LiveLinkHashCache()
 
-    func reload() { saved = LiveLinkStore.computer() }
+    var canTransfer: Bool { stateMachine.canTransfer }
+    var isConnected: Bool { stateMachine.isConnected }
+
+    private func syncState() {
+        connectionPhase = stateMachine.phase
+        disconnectedDuringTransfer = stateMachine.disconnectedDuringTransfer
+    }
+
+    func reload() {
+        saved = LiveLinkStore.computer()
+        if saved == nil && !stateMachine.isConnected && !stateMachine.isConnecting {
+            stateMachine.onAppear(saved: nil)
+            syncState()
+        }
+    }
 
     func forget() {
+        connectTask?.cancel()
+        connectTask = nil
+        task?.cancel()
         LiveLinkStore.forgetComputer()
         saved = nil
         connection = nil
         message = ""
+        bindingError = ""
+        stateMachine.disconnect()
+        syncState()
     }
 
-    func stop() { task?.cancel() }
+    func disconnect() {
+        connectTask?.cancel()
+        connectTask = nil
+        task?.cancel()
+        connection = nil
+        message = ""
+        bindingError = ""
+        stateMachine.disconnect()
+        syncState()
+    }
+
+    func stop() {
+        connectTask?.cancel()
+        connectTask = nil
+        task?.cancel()
+    }
+
+    func autoConnectIfSaved() {
+        saved = LiveLinkStore.computer()
+        guard let targetSaved = saved else {
+            stateMachine.onAppear(saved: nil)
+            syncState()
+            return
+        }
+        if stateMachine.isConnected || stateMachine.isConnecting { return }
+        connectSavedComputer(targetSaved)
+    }
+
+    func retrySavedConnection() {
+        saved = LiveLinkStore.computer()
+        guard let targetSaved = saved else {
+            stateMachine.retry(saved: nil)
+            syncState()
+            return
+        }
+        connectSavedComputer(targetSaved)
+    }
+
+    func connectManualOrScanned(host: String, port: String, prefix: String, code: String, scanned: String?, alts: [String] = []) {
+        guard !busy else { return }
+        bindingError = ""
+        message = ""
+        do {
+            let target = try resolve(host: host, portText: port, prefixText: prefix, codeText: code, scanned: scanned, alts: alts)
+            connectTask?.cancel()
+            stateMachine.startConnecting(name: target.host, host: target.host, port: target.port)
+            syncState()
+            connectTask = Task { [weak self] in
+                guard let self else { return }
+                await self.performConnect(target: target, allowDiscovery: false, savedHint: self.saved)
+            }
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func connectSavedComputer(_ computer: SavedComputer) {
+        connectTask?.cancel()
+        bindingError = ""
+        message = ""
+        stateMachine.startConnecting(name: computer.name, host: computer.host, port: computer.port)
+        syncState()
+        let target = LiveLinkTarget(host: computer.host, port: computer.port, pin: .full(computer.fingerprint), code: "")
+        connectTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performConnect(target: target, allowDiscovery: true, savedHint: computer)
+        }
+    }
+
+    private func performConnect(target: LiveLinkTarget, allowDiscovery: Bool, savedHint: SavedComputer?) async {
+        do {
+            let link = try await openWithDiscovery(target: target, allowDiscovery: allowDiscovery, savedHint: savedHint)
+            let helloOutcome = try await performHelloHandshake(link)
+            let peer = LiveLinkConnectedPeer(name: link.name, host: link.host, port: link.port, fingerprint: link.fingerprint)
+            let localCode = LiveLinkIdentityFile.report().usable ? LiveLinkIdentityFile.report().value : nil
+            stateMachine.handshakeSucceeded(peer: peer, hello: helloOutcome, localCode: localCode)
+            syncState()
+            saved = LiveLinkStore.computer()
+        } catch is CancellationError {
+            if stateMachine.isConnecting {
+                stateMachine.disconnect()
+                syncState()
+            }
+        } catch {
+            connection = nil
+            let reason = mapFailureReason(error, discoveryAttempted: allowDiscovery)
+            stateMachine.handshakeFailed(reason: reason, saved: LiveLinkStore.computer() ?? savedHint)
+            syncState()
+        }
+    }
+
+    private func openWithDiscovery(target: LiveLinkTarget, allowDiscovery: Bool, savedHint: SavedComputer?) async throws -> LiveLinkConnection {
+        do {
+            return try await open(target)
+        } catch LiveLinkFailure.network where allowDiscovery {
+            guard case .full(let expectedFp) = target.pin else { throw LiveLinkFailure.network }
+            let displayName = savedHint?.name ?? target.host
+            stateMachine.beginDiscovery(name: displayName, host: target.host, port: target.port)
+            syncState()
+            guard let discovered = await LiveLinkBonjourDiscovery.find(expectedFingerprint: expectedFp, timeout: 4.0) else {
+                stateMachine.discoveryFailed(saved: savedHint)
+                syncState()
+                throw LiveLinkFailure.network
+            }
+            let updatedSaved = SavedComputer(host: discovered.host, port: discovered.port, fingerprint: discovered.fingerprint, name: discovered.name)
+            try? LiveLinkStore.saveComputer(updatedSaved)
+            saved = updatedSaved
+            stateMachine.discoverySucceeded(name: discovered.name, host: discovered.host, port: discovered.port)
+            syncState()
+            let retryTarget = LiveLinkTarget(host: discovered.host, port: discovered.port, pin: .full(discovered.fingerprint), code: "")
+            return try await open(retryTarget)
+        }
+    }
+
+    private func mapFailureReason(_ error: Error, discoveryAttempted: Bool) -> LiveLinkFailureReason {
+        if let failure = error as? LiveLinkFailure {
+            switch failure {
+            case .pin: return .certificateMismatch
+            case .pairingInvalid: return .pairingInvalid
+            case .incompatible: return .protocolIncompatible
+            case .network: return discoveryAttempted ? .ipChanged : .offline
+            default: return .network
+            }
+        }
+        return discoveryAttempted ? .ipChanged : .network
+    }
+
+    func continueAsTemporary() {
+        bindingError = ""
+        stateMachine.continueAsTemporary()
+        syncState()
+    }
+
+    func bindSerial(_ rawSerial: String) {
+        bindingError = ""
+        guard let derived = DeviceCodeIdentity.deriveIPhoneCode(rawSerial) else {
+            bindingError = L10n.text("序列号格式不正确，请复制完整的设备序列号（至少 6 位字母或数字）。")
+            return
+        }
+        guard LiveLinkIdentityFile.write(derived) else {
+            bindingError = L10n.text("无法写入设备身份文件，请检查可用空间后重试。")
+            return
+        }
+        guard let link = connection else {
+            stateMachine.identityBound(code: derived)
+            syncState()
+            return
+        }
+        bindingBusy = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.bindingBusy = false }
+            do {
+                let outcome = try await self.performHelloHandshake(link)
+                if outcome.conflict {
+                    self.bindingError = L10n.text("这台手机的身份和电脑上的记录不一致。请确认是不是连错了设备。")
+                } else {
+                    let boundCode = LiveLinkStateMachine.displayCode(outcome.archiveId) ?? derived
+                    self.stateMachine.identityBound(code: boundCode)
+                    self.syncState()
+                }
+            } catch {
+                self.bindingError = (error as? LocalizedError)?.errorDescription ?? L10n.text("绑定请求失败，请检查网络连接后重试。")
+            }
+        }
+    }
 
     func startPresence() {
         LiveLinkIdentityFile.prepare()
@@ -349,49 +540,25 @@ final class LiveLinkController: ObservableObject {
 
     func connectSaved() {
         guard let saved, !busy else { return }
-        begin(trackSend: false) { [self] in
-            status = L10n.text("正在连接电脑…")
-            let link = try await open(LiveLinkTarget(host: saved.host, port: saved.port, pin: .full(saved.fingerprint), code: ""))
-            message = L10n.text("已连接 {0}", [link.name])
-        }
+        connectSavedComputer(saved)
     }
 
-    func send(host: String, port: String, prefix: String, code: String, scanned: String?, assets: [PHAsset], alts: [String] = []) {
-        guard !busy else { return }
-        let paired = LiveLinkStore.computer() != nil
-        let usable = LiveLinkIdentityFile.report().usable
-        let formEmpty = host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if !usable && !paired && formEmpty {
-            message = L10n.text("请先配对这台电脑，再用数据线连接一次。")
-            return
-        }
-        if usable && !paired && formEmpty {
-            message = L10n.text("请再配对一次这台电脑。")
-            return
-        }
-        if assets.isEmpty && usable && paired {
+    func sendConnected(assets: [PHAsset]) {
+        guard !busy, stateMachine.canTransfer else { return }
+        guard !assets.isEmpty else {
             message = L10n.text("没有可发送的照片或视频。")
             return
         }
         begin(trackSend: true) { [self] in
-            let target = try resolve(host: host, portText: port, prefixText: prefix, codeText: code, scanned: scanned, alts: alts)
-            status = L10n.text("正在连接电脑…")
-            let link = try await open(target)
-            message = L10n.text("已连接 {0}", [link.name])
-            try await checkIn(link)
-            if let blocked = LiveLinkIdentityFile.block(paired: true) {
-                message = blocked
-                return
+            guard let link = try await refreshedConnection() else {
+                throw LiveLinkFailure.pairingInvalid
             }
-            guard !assets.isEmpty else {
-                message = L10n.text("没有可发送的照片或视频。")
-                return
-            }
+            let outcome = try await performHelloHandshake(link)
+            let peer = LiveLinkConnectedPeer(name: link.name, host: link.host, port: link.port, fingerprint: link.fingerprint)
+            let localCode = LiveLinkIdentityFile.report().usable ? LiveLinkIdentityFile.report().value : nil
+            stateMachine.handshakeSucceeded(peer: peer, hello: outcome, localCode: localCode)
+            syncState()
             status = L10n.text("正在等待电脑确认…")
-            // Receiver confirmation gate: no bytes move until the
-            // computer accepts this offer. A Live Photo counts as one
-            // media item here (`assets.count`) and is transferred whole
-            // — photo + paired video together, one manifest, one pair id.
             let offerId = try await http.offer(connection: link, scope: "library", count: assets.count)
             guard try await http.waitForComputer(connection: link, offerId: offerId) else {
                 message = L10n.text("电脑没有确认")
@@ -407,6 +574,14 @@ final class LiveLinkController: ObservableObject {
             status = failedCount > 0 || skipped > 0 ? L10n.text("部分原件未能发送，可重新发起重试。") : L10n.text("发送完成")
             fraction = 1
         }
+    }
+
+    func send(host: String, port: String, prefix: String, code: String, scanned: String?, assets: [PHAsset], alts: [String] = []) {
+        if stateMachine.canTransfer {
+            sendConnected(assets: assets)
+            return
+        }
+        connectManualOrScanned(host: host, port: port, prefix: prefix, code: code, scanned: scanned, alts: alts)
     }
 
     private func begin(trackSend: Bool, _ work: @escaping @MainActor () async throws -> Void) {
@@ -446,6 +621,11 @@ final class LiveLinkController: ObservableObject {
                 if ticket == self.run {
                     self.connection = nil
                     self.message = error.localizedDescription
+                    if trackSend {
+                        let reason = self.mapFailureReason(error, discoveryAttempted: false)
+                        self.stateMachine.transferDisconnected(reason: reason, saved: LiveLinkStore.computer() ?? self.saved)
+                        self.syncState()
+                    }
                 }
             }
             if ticket == self.run {
@@ -518,22 +698,45 @@ final class LiveLinkController: ObservableObject {
     private var catalogLibraryRevision = -1
     private var catalogInFlight = false
     private var catalogAuthorization = PHAuthorizationStatus.notDetermined
-    private func checkIn(_ link: LiveLinkConnection) async throws {
+    private func performHelloHandshake(_ link: LiveLinkConnection) async throws -> LiveLinkHelloOutcome {
         LiveLinkIdentityFile.prepare()
         let report = LiveLinkIdentityFile.report()
-        let result = try await http.hello(
+        let model = LiveLinkDevice.model()
+        var result = try await http.hello(
             connection: link,
             archiveId: report.usable ? report.value : nil,
             directoryReady: report.directoryReady,
             unreadable: report.unreadable,
-            name: LiveLinkDevice.name())
-        guard await HarborModel.shared.coreAdapter.livelinkHandshake(capabilities: result.capabilities) == true else { throw LiveLinkFailure.rejected }
+            name: LiveLinkDevice.name(),
+            model: model)
+        guard await HarborModel.shared.coreAdapter.livelinkHandshake(capabilities: result.capabilities) == true else {
+            throw LiveLinkFailure.incompatible
+        }
         if let deliver = result.deliver, LiveLinkIdentityFile.write(deliver) {
-            _ = try? await http.hello(connection: link, archiveId: deliver, directoryReady: true, unreadable: false, name: LiveLinkDevice.name())
+            if let confirmed = try? await http.hello(connection: link, archiveId: deliver, directoryReady: true, unreadable: false, name: LiveLinkDevice.name(), model: model) {
+                result = confirmed
+            }
         }
         if result.conflict, !conflictShown {
             conflictShown = true
             message = L10n.text("这台手机的身份和电脑上的记录不一致。请确认是不是连错了设备。")
+        }
+        return LiveLinkHelloOutcome(
+            archiveId: result.archiveId,
+            deliver: result.deliver,
+            conflict: result.conflict,
+            temporary: result.temporary,
+            temporaryArchiveId: result.temporaryArchiveId
+        )
+    }
+
+    private func checkIn(_ link: LiveLinkConnection) async throws {
+        let outcome = try await performHelloHandshake(link)
+        if stateMachine.isConnected {
+            let peer = LiveLinkConnectedPeer(name: link.name, host: link.host, port: link.port, fingerprint: link.fingerprint)
+            let localCode = LiveLinkIdentityFile.report().usable ? LiveLinkIdentityFile.report().value : nil
+            stateMachine.handshakeSucceeded(peer: peer, hello: outcome, localCode: localCode)
+            syncState()
         }
         let currentAuth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         let currentLibRev = HarborModel.shared.library.revision

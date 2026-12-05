@@ -1021,3 +1021,45 @@ iCloud 未开启或同步暂停|iCloud Disabled or Sync Paused
 选择相册|Select Album
 选择要拉取的媒体|Select Media to Fetch
 重试失败项（{0}）|Retry Failed ({0})
+电脑证书不符，请重新扫码配对。|The computer certificate does not match. Scan the QR code again to pair.
+配对已失效，请重新扫码配对。|Pairing is no longer valid. Scan the QR code again to pair.
+电脑端版本不兼容，请更新 PicHarbor。|The computer app version is incompatible. Update PicHarbor.
+无法连接电脑，请检查电脑是否在线及网络设置。|Could not reach the computer. Check that it is online and on the same network.
+序列号格式不正确，请复制完整的设备序列号（至少 6 位字母或数字）。|Invalid serial number format. Copy the full device serial number (at least 6 letters or digits).
+无法写入设备身份文件，请检查可用空间后重试。|Could not write the device identity file. Check available storage and try again.
+绑定请求失败，请检查网络连接后重试。|Identity binding failed. Check your network connection and try again.
+更换电脑或断开连接？|Switch computer or disconnect?
+断开并重新扫码|Disconnect and Scan Again
+断开连接|Disconnect
+断开后可重新扫码连接其他电脑，已发送的文件会保留。|After disconnecting, you can scan another computer. Sent files are kept.
+正在局域网查找电脑…|Looking for your computer on the local network...
+取消连接|Cancel Connection
+已连接|Connected
+更换电脑 / 断开|Switch Computer / Disconnect
+传输中断开连接，已返回连接步骤。|Disconnected during transfer. Returned to the connection step.
+重新扫码|Scan Again
+第一步 · 连接电脑|Step 1 · Connect Computer
+已绑定 · {0}|Bound · {0}
+临时设备|Temporary Device
+身份未绑定|Identity Unbound
+以临时设备继续传输|Continue as Temporary Device
+当前处于临时设备模式，传输的照片将存入临时设备目录。绑定设备身份后将自动切换为已绑定状态。|Currently using temporary device mode. Transferred photos will be saved in the temporary device folder until you bind this device.
+立即绑定设备身份|Bind Device Identity Now
+请前往 iPhone「设置 → 通用 → 关于本机」长按复制序列号，粘贴到下方即可绑定设备身份。|Open iPhone Settings -> General -> About, touch and hold Serial Number to copy it, then paste it below to bind this device.
+粘贴本机序列号|Paste Device Serial Number
+粘贴|Paste
+绑定设备身份|Bind Device Identity
+请先完成设备身份绑定，或选择「以临时设备继续传输」以启用传输。|Bind your device identity or choose "Continue as Temporary Device" to enable transfer.
+请先完成第一步连接电脑，连接成功后即可选择范围并开始传输。|Complete Step 1 to connect your computer, then choose a scope and start transferring.
+第二步 · 传输|Step 2 · Transfer
+电脑不在线|Computer Offline
+电脑不在线或 IP 已变更|Computer Offline or IP Changed
+配对已失效|Pairing Expired
+电脑证书不符|Certificate Mismatch
+电脑端版本不兼容|Incompatible Computer Version
+连接失败|Connection Failed
+请确认电脑端 PicHarbor 已打开无线传输页面，且与手机在同一局域网。|Make sure PicHarbor is open to Wireless Link on your computer and both devices are on the same local network.
+未能通过原地址或局域网发现找到电脑，请重试或重新扫码连接。|Could not reach the computer at its saved address or via local network discovery. Retry or scan the QR code again.
+电脑已重置配对记录，请重新扫描电脑二维码配对。|The computer reset its pairing record. Scan the QR code on your computer to pair again.
+目标电脑的证书指纹与已保存记录不一致，请重新扫码确认。|The computer's certificate fingerprint does not match the saved record. Scan the QR code again to confirm.
+请将电脑端和手机端 PicHarbor 更新到最新版本。|Update both PicHarbor Desktop and Mobile to the latest version.
