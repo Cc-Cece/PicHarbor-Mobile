@@ -333,17 +333,10 @@ final class HarborModel: ObservableObject {
             let repository = try BackupStore(url: engine.home.appendingPathComponent("backup-v2.sqlite"))
             store = repository
             coreAdapter.configureStore(repository)
-            let persistedMarks = try await repository.loadCompletedMarks()
-            completedMarks = Dictionary(uniqueKeysWithValues: persistedMarks.map { ($0.dedupKey, $0) })
+            let bootMarks = try await repository.repairAndDeriveCompletedMarks()
+            completedMarks = Dictionary(uniqueKeysWithValues: bootMarks.marks.map { ($0.dedupKey, $0) })
             jobs = try await repository.loadActiveAndRecentJobs(recentCompletedLimit: 200)
             completedHistoryOffset = jobs.filter { $0.state == .completed }.count
-            if completedMarks.isEmpty {
-                let derived = jobs.compactMap(CompletedMark.from)
-                if !derived.isEmpty {
-                    try await repository.saveCompletedMarks(derived)
-                    for mark in derived { completedMarks[mark.dedupKey] = mark }
-                }
-            }
             rebuildJobPositions()
             updateAssetStates(jobs)
             mappings = try await repository.load(AlbumMapping.self, kind: "album")
@@ -590,9 +583,6 @@ final class HarborModel: ObservableObject {
             if !outcome.changedJobs.isEmpty {
                 jobs = outcome.updatedJobs
                 try await store.saveJobs(outcome.changedJobs)
-                let invalidatedKeys = outcome.changedJobs.filter { $0.state != .completed }.map(\.dedupKey)
-                for key in invalidatedKeys { completedMarks.removeValue(forKey: key) }
-                if !invalidatedKeys.isEmpty { try await store.removeCompletedMarks(ids: invalidatedKeys) }
                 let updatedMarks = outcome.changedJobs.compactMap(CompletedMark.from)
                 if !updatedMarks.isEmpty {
                     for mark in updatedMarks { completedMarks[mark.dedupKey] = mark }
