@@ -39,6 +39,65 @@ enum AssetInformation {
         guard let paired = values.first(where: { $0.type == type }) else { return [] }
         return [primary, paired]
     }
+
+    /// Pure version-resource type selector matching `ResourceExporter.export` version selection.
+    static func selectExportResourceTypes(
+        isVideo: Bool,
+        isLive: Bool,
+        availableTypes: [PHAssetResourceType],
+        edits: EditPolicy = .both
+    ) -> [PHAssetResourceType] {
+        let originalType: PHAssetResourceType = isVideo ? .video : .photo
+        let currentType: PHAssetResourceType = isVideo ? .fullSizeVideo : .fullSizePhoto
+        let hasOriginal = availableTypes.contains(originalType)
+        let hasCurrent = availableTypes.contains(currentType)
+        var selected: [PHAssetResourceType] = []
+
+        func appendVersion(current: Bool) {
+            let primary: PHAssetResourceType
+            if current {
+                if hasCurrent { primary = currentType }
+                else if hasOriginal { primary = originalType }
+                else { return }
+            } else {
+                if hasOriginal { primary = originalType }
+                else { return }
+            }
+            if !selected.contains(primary) {
+                selected.append(primary)
+            }
+            if isLive {
+                let desiredPaired: PHAssetResourceType = (current && primary == .fullSizePhoto) ? .fullSizePairedVideo : .pairedVideo
+                if availableTypes.contains(desiredPaired), !selected.contains(desiredPaired) {
+                    selected.append(desiredPaired)
+                }
+            }
+        }
+
+        switch edits {
+        case .original:
+            appendVersion(current: false)
+        case .current:
+            appendVersion(current: true)
+        case .both:
+            if hasOriginal { appendVersion(current: false) }
+            if hasCurrent { appendVersion(current: true) }
+            if selected.isEmpty && hasOriginal { appendVersion(current: false) }
+        }
+        return selected
+    }
+
+    /// Returns all `PHAssetResource` items required by `ResourceExporter.export` for the given `EditPolicy`.
+    static func exportResources(_ asset: PHAsset, edits: EditPolicy = .both) -> [PHAssetResource] {
+        let values = PHAssetResource.assetResources(for: asset)
+        let types = selectExportResourceTypes(
+            isVideo: asset.mediaType == .video,
+            isLive: asset.mediaSubtypes.contains(.photoLive),
+            availableTypes: values.map(\.type),
+            edits: edits
+        )
+        return types.compactMap { wanted in values.first(where: { $0.type == wanted }) }
+    }
     static func camera(_ asset: PHAsset) async -> [String: String] {
         guard asset.mediaType == .image else { return [:] }
         return await withCheckedContinuation { continuation in

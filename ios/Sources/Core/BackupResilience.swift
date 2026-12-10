@@ -24,7 +24,7 @@ enum StagingRecovery {
 }
 
 extension BackupJob {
-    var retryEligible: Bool { [.failed, .attention].contains(state) && activityHidden != true }
+    var retryEligible: Bool { [.failed, .attention].contains(state) && activityHidden != true && !needsCloudFetch }
     var localRecoveryIDs: Set<String> {
         if isLive && settings.live != .motion {
             guard let pairs = livePairs else { return Set(resources.map(\.id)) }

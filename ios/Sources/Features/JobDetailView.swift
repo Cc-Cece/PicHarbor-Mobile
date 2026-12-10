@@ -9,6 +9,7 @@ struct JobDetailView: View {
     @State private var advanced = false
     @State private var remove = false
     @State private var reupload = false
+    @State private var openCloudFetch = false
     var job: BackupJob? { model.jobs.first { $0.id == id } }
     var body: some View {
         List {
@@ -23,8 +24,10 @@ struct JobDetailView: View {
                     Text(job.verificationLevel == "strict" ? L10n.text("已确认动态处理完成") : job.verificationLevel == "standard" ? L10n.text("已确认云端保存") : job.state == .completed ? L10n.text("历史备份记录") : job.settings.requiresStrictConfirmation ? L10n.text("保存后继续等待动态处理") : L10n.text("云端保存确认后完成")).font(.caption).foregroundStyle(.secondary)
                 }
                 Section(L10n.text("备份流程")) { TaskFlowView(job: job) }
-                Section { NavigationLink(L10n.text("任务连接策略")) { TaskProxyPreferencesView(id: id) } }
-                Section(job.state == .failed || job.state == .attention ? L10n.text("需要处理") : L10n.text("当前状态")) {
+                if !job.needsCloudFetch {
+                    Section { NavigationLink(L10n.text("任务连接策略")) { TaskProxyPreferencesView(id: id) } }
+                }
+                Section(job.needsCloudFetch ? L10n.text("原件未下载") : (job.state == .failed || job.state == .attention ? L10n.text("需要处理") : L10n.text("当前状态"))) {
                     Text(job.friendlyMessage).foregroundStyle(.secondary)
                     if job.state == .transferring { ProgressView(value: model.transferProgress[job.id] ?? job.progress).accessibilityLabel(L10n.text("上传进度")) }
                     // The official-cleanup guidance is shown only for a
@@ -34,26 +37,37 @@ struct JobDetailView: View {
                     if job.state == .completed && job.cleanupEligible != false { NavigationLink(L10n.text("前往 Google 相册释放空间")) { CleanupView() }.font(.footnote) }
                 }
                 Section {
-                    if job.state == .completed {
-                        Button(job.archivedAt == nil ? L10n.text("归档") : L10n.text("取消归档"), systemImage: "archivebox") { Task { await model.archive([id], restoring: job.archivedAt != nil) } }
-                    } else if job.state != .cancelled {
-                        if job.confirmationOnly {
-                            Button(L10n.text("立即检查保存结果"), systemImage: "arrow.clockwise") { Task { await model.resume(id) } }
-                            if job.settings.requiresStrictConfirmation != model.settings.requiresStrictConfirmation {
-                                Button(L10n.text("按当前核验策略继续")) { Task { await model.pause(id); await model.resume(id, useCurrentConfirmationPolicy: true) } }
-                            }
+                    if job.needsCloudFetch {
+                        Button {
+                            CloudOriginalFetcher.shared.preselect(assetIDs: [job.assetID])
+                            openCloudFetch = true
+                        } label: {
+                            Label(L10n.text("去拉取"), systemImage: "icloud.and.arrow.down")
                         }
-                        if job.state.active || [.queued, .waiting].contains(job.state) {
-                            Button(L10n.text("暂停"), systemImage: "pause") { Task { await model.pause(id) } }
-                        } else { Button(job.state == .paused ? L10n.text("继续") : L10n.text("重试"), systemImage: job.state == .paused ? "play" : "arrow.clockwise") { Task { await model.resume(id) } } }
-                        Button(L10n.text("取消任务"), role: .destructive) { Task { await model.cancel(id) } }
+                        .accessibilityIdentifier("task.goFetch")
+                    } else {
+                        if job.state == .completed {
+                            Button(job.archivedAt == nil ? L10n.text("归档") : L10n.text("取消归档"), systemImage: "archivebox") { Task { await model.archive([id], restoring: job.archivedAt != nil) } }
+                        } else if job.state != .cancelled {
+                            if job.confirmationOnly {
+                                Button(L10n.text("立即检查保存结果"), systemImage: "arrow.clockwise") { Task { await model.resume(id) } }
+                                if job.settings.requiresStrictConfirmation != model.settings.requiresStrictConfirmation {
+                                    Button(L10n.text("按当前核验策略继续")) { Task { await model.pause(id); await model.resume(id, useCurrentConfirmationPolicy: true) } }
+                                }
+                            }
+                            if job.state.active || [.queued, .waiting].contains(job.state) {
+                                Button(L10n.text("暂停"), systemImage: "pause") { Task { await model.pause(id) } }
+                            } else { Button(job.state == .paused ? L10n.text("继续") : L10n.text("重试"), systemImage: job.state == .paused ? "play" : "arrow.clockwise") { Task { await model.resume(id) } } }
+                            Button(L10n.text("取消任务"), role: .destructive) { Task { await model.cancel(id) } }
+                        }
+                        if job.state == .attention && job.error == "PREVIOUS_BACKUP_NOT_VISIBLE" { Button(L10n.text("仍要重新上传")) { reupload = true } }
+                        if job.unfinished { Button(L10n.text("移除未完成任务"), role: .destructive) { remove = true } }
                     }
-                    if job.state == .attention && job.error == "PREVIOUS_BACKUP_NOT_VISIBLE" { Button(L10n.text("仍要重新上传")) { reupload = true } }
-                    if job.unfinished { Button(L10n.text("移除未完成任务"), role: .destructive) { remove = true } }
                 }
                 Section { Button(L10n.text("高级信息"), systemImage: "info.circle") { advanced = true }.accessibilityIdentifier("task.advanced") }
             } else { ContentUnavailableView(L10n.text("任务已不可用"), systemImage: "clock") }
         }.navigationTitle(L10n.text("任务详情")).navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openCloudFetch) { CloudFetchView() }
         .sheet(isPresented: $advanced) {
             NavigationStack { if let job { TaskAdvancedInformation(job: job) } }
                 .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
@@ -79,7 +93,7 @@ struct TaskFlowView: View {
                     Text(title).fontWeight(index == job.flowIndex ? .semibold : .regular)
                     Spacer()
                     if index == job.flowIndex {
-                        Text(job.state == .completed ? L10n.text("已完成") : job.state == .paused ? L10n.text("已暂停") : [.failed, .attention].contains(job.state) ? L10n.text("需处理") : job.state == .cancelled ? L10n.text("已取消") : job.state == .waiting ? L10n.text("等待条件") : L10n.text("当前阶段")).font(.caption).foregroundStyle(.secondary)
+                        Text(job.needsCloudFetch ? L10n.text("原件未下载") : job.state == .completed ? L10n.text("已完成") : job.state == .paused ? L10n.text("已暂停") : [.failed, .attention].contains(job.state) ? L10n.text("需处理") : job.state == .cancelled ? L10n.text("已取消") : job.state == .waiting ? L10n.text("等待条件") : L10n.text("当前阶段")).font(.caption).foregroundStyle(.secondary)
                     }
                 }.accessibilityElement(children: .combine)
             }
@@ -87,10 +101,10 @@ struct TaskFlowView: View {
     }
     private func symbol(_ index: Int) -> String {
         if index < job.flowIndex || job.state == .completed { return "checkmark.circle.fill" }
-        if index == job.flowIndex { return [.failed, .attention].contains(job.state) ? "exclamationmark.circle.fill" : job.state == .paused ? "pause.circle.fill" : "circle.inset.filled" }
+        if index == job.flowIndex { return job.needsCloudFetch ? "icloud.and.arrow.down" : [.failed, .attention].contains(job.state) ? "exclamationmark.circle.fill" : job.state == .paused ? "pause.circle.fill" : "circle.inset.filled" }
         return "circle"
     }
-    private func color(_ index: Int) -> Color { job.skippedExisting ? .gray : job.state == .completed ? .green : index <= job.flowIndex ? .blue : .secondary }
+    private func color(_ index: Int) -> Color { job.needsCloudFetch && index == job.flowIndex ? .orange : job.skippedExisting ? .gray : job.state == .completed ? .green : index <= job.flowIndex ? .blue : .secondary }
 }
 
 struct TaskAdvancedInformation: View {

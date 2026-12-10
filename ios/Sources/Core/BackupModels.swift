@@ -85,6 +85,37 @@ struct AssetBackupState: Equatable {
     var created: Date
     var skipped = false
     var liveWarning = false
+    var needsCloudFetch = false
+}
+
+/// Summary of an interactive `enqueue` pass, carrying the exact preselection set of
+/// assets skipped because their iCloud originals are not locally materialized.
+struct EnqueueSummary: Equatable {
+    var id = UUID()
+    var addedCount: Int
+    var backedUpSkippedCount: Int
+    var cloudSkippedAssetIDs: [String]
+    var cloudSkippedCount: Int { cloudSkippedAssetIDs.count }
+    var hasCloudSkipped: Bool { !cloudSkippedAssetIDs.isEmpty }
+
+    /// Pure planner for enqueue skip counts and deduplicated cloud-skipped asset IDs.
+    static func make(
+        addedCount: Int,
+        backedUpSkippedCount: Int,
+        cloudSkippedAssetIDs: [String]
+    ) -> EnqueueSummary {
+        var seen = Set<String>()
+        var unique: [String] = []
+        unique.reserveCapacity(cloudSkippedAssetIDs.count)
+        for assetID in cloudSkippedAssetIDs where seen.insert(assetID).inserted {
+            unique.append(assetID)
+        }
+        return EnqueueSummary(
+            addedCount: addedCount,
+            backedUpSkippedCount: backedUpSkippedCount,
+            cloudSkippedAssetIDs: unique
+        )
+    }
 }
 
 enum LibraryBackupFilter: String, CaseIterable, Identifiable {
@@ -193,7 +224,8 @@ enum BackupDerivedState {
                 state: job.state,
                 created: timestamp,
                 skipped: job.skippedExisting,
-                liveWarning: job.hasLiveWarning
+                liveWarning: job.hasLiveWarning,
+                needsCloudFetch: job.needsCloudFetch
             )
             if let existing = assetStates[job.assetID], existing.account == account {
                 if existing.state == .completed {
@@ -361,8 +393,12 @@ struct BackupJob: Codable, Identifiable {
     func canSchedule(alongside running: [BackupJob]) -> Bool {
         running.filter { $0.confirmationOnly == confirmationOnly }.count < (confirmationOnly ? 1 : 2)
     }
+    var needsCloudFetch: Bool {
+        state != .completed && state != .cancelled && activityHidden != true && error == ExportErrorClassifier.cloudOriginalNotDownloaded
+    }
     var hasLiveWarning: Bool { state == .completed && !(livePlan?.warning ?? "").isEmpty }
     var statusSymbol: String {
+        needsCloudFetch ? "icloud.and.arrow.down" :
         hasLiveWarning ? "exclamationmark.triangle.fill" : state == .completed || state == .paired ? "checkmark.circle.fill" :
         state == .failed || state == .attention ? "exclamationmark.circle" : "icloud.and.arrow.up"
     }

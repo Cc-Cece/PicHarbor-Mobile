@@ -4,7 +4,12 @@ import SwiftUI
 struct HarborError: LocalizedError {
     let code: String
     let detail: String?
-    init(_ code: String, detail: String? = nil) { self.code = code; self.detail = detail }
+    let systemCode: String?
+    init(_ code: String, detail: String? = nil, systemCode: String? = nil) {
+        self.code = code
+        self.detail = detail
+        self.systemCode = systemCode
+    }
     var errorDescription: String? {
         if code == "PROXY_START_FAILED", let detail, !detail.isEmpty { return L10n.text("代理启动失败：{0}", [detail]) }
         switch code {
@@ -60,6 +65,8 @@ struct HarborError: LocalizedError {
         case "CLOUD_STATE_EXPIRED": return L10n.text("云端状态证据已过期，请重新检查。")
         case "CLOUD_ORIGINAL_UNCONFIRMED": return L10n.text("云端原件状态尚未通过完整核验，原件会保留。")
         case "ORIGINAL_UNAVAILABLE": return L10n.text("云端原件无法访问或大小不符，原件会保留。")
+        case "CLOUD_ORIGINAL_NOT_DOWNLOADED": return L10n.text("原件尚未下载到本机，请先前往拉取页面从 iCloud 下载后再手动备份。")
+        case "RESOURCE_MISSING": return L10n.text("本地相册中未找到该项目的原件文件，可能已被移除或不可访问。")
         case "FILE_ACCESS": return L10n.text("无法读取原件或写入暂存文件，请检查空间与照片权限。")
         case "STAGING_BUFFER_WAIT": return L10n.text("等待上传队列腾出空间。")
         case "STAGE_TIMEOUT", "TRANSFER_TIMEOUT": return L10n.text("本次处理超时，稍后会重试。")

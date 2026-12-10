@@ -21,6 +21,7 @@
 "gpmc 节省空间模式" = "gpmc storage saver";
 "iCloud 待拉取" = "In iCloud";
 "iCloud 未下载" = "iCloud Only";
+"iCloud 未下载 {0} 项" = "iCloud not downloaded ({0})";
 "iCloud 未下载（待拉取）：{0} 项" = "In iCloud (needs fetch): {0}";
 "iCloud 未开启或同步暂停" = "iCloud Disabled or Sync Paused";
 "oauth_token 或 gpmc auth_data" = "oauth_token or gpmc auth_data";
@@ -238,7 +239,9 @@
 "历史或尚未完成" = "Legacy or not yet completed";
 "历史记录未关联本机照片，不用于空间清理。" = "These records are not linked to local photos and cannot authorize cleanup.";
 "历史记录，来源未知" = "Previous record · Source unknown";
+"原件尚未下载到本机，请先前往拉取页面从 iCloud 下载后再手动备份。" = "The original is not downloaded on this device. Fetch it from iCloud first, then manually back it up again.";
 "原件暂不可用，可能需要从 iCloud 下载。" = "Originals are unavailable and may need to download from iCloud.";
+"原件未下载" = "Original not downloaded";
 "原始与编辑后均保留" = "Keep originals and edits; skip identical copies";
 "原始照片配对" = "Original photo pairing";
 "原始照片配对（分步上传）" = "Original photo pairing (separate uploads)";
@@ -246,6 +249,8 @@
 "原始画质（不占用配额）" = "Original quality (no quota)";
 "原始画质（占用配额）" = "Original quality (uses quota)";
 "原有配置" = "Existing configuration";
+"去拉取" = "Fetch now";
+"去拉取全部待拉取项目（{0} 项）" = "Fetch all pending items ({0})";
 "及" = " and ";
 "反馈已保存在本机，联网后自动发送。" = "Your feedback is saved locally and will be sent when connected.";
 "反馈已收到：" = "Feedback received: ";
@@ -320,6 +325,7 @@
 "外观" = "Appearance";
 "多次尝试仍未成功，已暂停自动重试。可以稍后继续。" = "Automatic retries have stopped after repeated failures. You can resume later.";
 "失败" = "Failed";
+"失败 {0}" = "Failed {0}";
 "失败原因汇总" = "Failure Summary";
 "好" = "OK";
 "媒体类型" = "Media type";
@@ -377,6 +383,7 @@
 "已允许清理尚未完整验证的 Live Photo，照片和视频仍需通过保存检查。" = "Cleanup of incompletely verified Live Photos is allowed. Both photo and video must still pass saving checks.";
 "已关闭" = "Off";
 "已准备 {0} 项待拉取。" = "Prepared {0} items to fetch.";
+"已加入 {0} · 已跳过已备份 {1}" = "Added {0} · Skipped backed up {1}";
 "已加入 {0} · 已跳过已备份 {1} · iCloud 未下载 {2}" = "Queued {0} · Skipped backed up {1} · iCloud not downloaded {2}";
 "已加入 {0} 项指定媒体到拉取队列。" = "Added {0} selected items to the fetch queue.";
 "已加入备份队列 · {0} 项" = "Added to backup queue · {0}";
@@ -426,6 +433,7 @@
 "已通过项默认选中，取消勾选后本轮保留。" = "Verified items are selected by default. Deselect an item to keep it during this review.";
 "已重新查询云端，请查看记录状态。" = "Cloud checked again. See the record status.";
 "已降低清理核验强度" = "Cleanup verification reduced";
+"已预选 {0} 项，点击下方按钮后才会开始拉取。" = "Preselected {0} items. Tap the button below when you are ready to start fetching.";
 "并发模式" = "Concurrency mode";
 "序列号格式不正确，请复制完整的设备序列号（至少 6 位字母或数字）。" = "Invalid serial number format. Copy the full device serial number (at least 6 letters or digits).";
 "应用内代理" = "In-App Proxy";
@@ -477,6 +485,8 @@
 "当前阶段" = "Current step";
 "待云端确认" = "Awaiting cloud confirmation";
 "待完成" = "Pending";
+"待拉取" = "To fetch";
+"待拉取 {0}" = "To fetch {0}";
 "忘记这台电脑" = "Forget this computer";
 "忘记这台电脑？" = "Forget this computer?";
 "恢复备份与清理默认设置" = "Restore backup and cleanup defaults";
@@ -624,6 +634,7 @@
 "本地原图状态" = "Local Original Status";
 "本地待上传" = "Local Queued";
 "本地文件" = "Local File";
+"本地相册中未找到该项目的原件文件，可能已被移除或不可访问。" = "The original file for this item was not found in the local photo library. It may have been removed or is inaccessible.";
 "本地配置" = "Local configuration";
 "本批暂无符合筛选的任务" = "No matching tasks in this batch";
 "本机及云端照片保留。仍可手动重新备份。" = "Local and cloud photos are kept. You can back up manually again.";

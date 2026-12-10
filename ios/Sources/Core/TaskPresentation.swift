@@ -7,11 +7,30 @@ enum ActivitySource: String, CaseIterable, Identifiable {
     func matches(_ job: BackupJob) -> Bool { self == .all || job.origin?.rawValue == rawValue }
 }
 enum ActivityStatus: String, CaseIterable, Identifiable {
-    case all, unfinished, completed
+    case all, unfinished, failed, pendingFetch, completed
     var id: String { rawValue }
-    var title: String { self == .all ? L10n.text("全部") : self == .unfinished ? L10n.text("未完成") : L10n.text("已完成") }
+    var title: String {
+        switch self {
+        case .all: return L10n.text("全部")
+        case .unfinished: return L10n.text("未完成")
+        case .failed: return L10n.text("失败")
+        case .pendingFetch: return L10n.text("待拉取")
+        case .completed: return L10n.text("已完成")
+        }
+    }
     func matches(_ job: BackupJob) -> Bool {
-        self == .all || (self == .completed ? job.state == .completed : job.unfinished && job.state != .cancelled)
+        switch self {
+        case .all:
+            return true
+        case .unfinished:
+            return job.unfinished && job.state != .cancelled && !job.needsCloudFetch
+        case .failed:
+            return (job.state == .failed || job.state == .attention) && !job.needsCloudFetch
+        case .pendingFetch:
+            return job.needsCloudFetch
+        case .completed:
+            return job.state == .completed
+        }
     }
 }
 enum ActivityTaskOrder {
@@ -89,6 +108,7 @@ extension BackupJob {
         return 3
     }
     var displayStatus: String {
+        if needsCloudFetch { return L10n.text("原件未下载") }
         if state == .completed, let livePlan, !livePlan.warning.isEmpty { return L10n.text("已保存 · 动态部分未确认") }
         if skippedExisting { return L10n.text("已存在，跳过") }
         if [.paused, .waiting, .failed, .attention, .cancelled, .completed, .queued].contains(state) { return state.title }

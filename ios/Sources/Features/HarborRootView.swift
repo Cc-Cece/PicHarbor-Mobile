@@ -8,6 +8,7 @@ struct HarborRootView: View {
     @ObservedObject private var link = LiveLinkController.shared
     @State private var welcome = false
     @State private var selectedTab = 0
+    @State private var openCloudFetchFromNotice = false
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack { LibraryView() }.tabItem { Label(L10n.text("照片"), systemImage: "photo.on.rectangle") }.tag(0)
@@ -52,6 +53,41 @@ struct HarborRootView: View {
                     }.font(.caption)
                 }.padding().background(.regularMaterial)
             }
+            if let summary = model.enqueueSummary {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: summary.addedCount > 0 ? "checkmark.circle.fill" : "icloud.and.arrow.down")
+                            .foregroundStyle(summary.addedCount > 0 ? .blue : .orange)
+                            .accessibilityHidden(true)
+                        Text(L10n.text("已加入 {0} · 已跳过已备份 {1}", [String(summary.addedCount), String(summary.backedUpSkippedCount)]))
+                            .font(.subheadline)
+                        Spacer()
+                        Button { model.dismissEnqueueSummary() } label: { Image(systemName: "xmark") }
+                            .accessibilityLabel(L10n.text("关闭备份提示"))
+                    }
+                    HStack(spacing: 10) {
+                        if summary.hasCloudSkipped {
+                            Button {
+                                let ids = Set(summary.cloudSkippedAssetIDs)
+                                CloudOriginalFetcher.shared.preselect(assetIDs: ids)
+                                model.dismissEnqueueSummary()
+                                openCloudFetchFromNotice = true
+                            } label: {
+                                Label(L10n.text("iCloud 未下载 {0} 项", [String(summary.cloudSkippedCount)]), systemImage: "icloud.and.arrow.down")
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("enqueue.cloudSkippedFetch")
+                        }
+                        if summary.addedCount > 0 {
+                            Button(L10n.text("查看活动")) { model.dismissEnqueueSummary(); selectedTab = 2 }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                    }
+                }.padding().background(.regularMaterial).accessibilityIdentifier("enqueue.summaryBanner")
+            }
             if L10n.message(model.notice) == L10n.text("已加入备份队列。") {
                 HStack {
                     Label(L10n.text("已加入备份队列 · {0} 项", [String(describing: model.queueNoticeCount)]), systemImage: "checkmark.circle.fill").font(.subheadline)
@@ -61,6 +97,12 @@ struct HarborRootView: View {
                 }.padding().background(.regularMaterial)
             }
           }
+        }
+        .task(id: model.enqueueSummary?.id) {
+            guard let summary = model.enqueueSummary, !summary.hasCloudSkipped else { return }
+            let identifier = summary.id
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            if model.enqueueSummary?.id == identifier { model.dismissEnqueueSummary() }
         }
         .task(id: model.queueNoticeID) {
             guard L10n.message(model.notice) == L10n.text("已加入备份队列。") else { return }
@@ -77,6 +119,17 @@ struct HarborRootView: View {
             welcome = model.initialized && model.account.isEmpty && model.accounts.isEmpty && model.credentialStorageAvailable && selectedTab == 0
         }
         .sheet(isPresented: $welcome) { NavigationStack { ConnectionView() }.environmentObject(model) }
+        .sheet(isPresented: $openCloudFetchFromNotice) {
+            NavigationStack {
+                CloudFetchView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.text("关闭")) { openCloudFetchFromNotice = false }
+                        }
+                    }
+            }
+            .environmentObject(model)
+        }
         .background { RemoteAlertHost().environmentObject(model) }
         .alert("PicHarbor", isPresented: Binding(get: { !model.notice.isEmpty && L10n.message(model.notice) != L10n.text("已加入备份队列。") }, set: { if !$0 { model.notice = "" } })) {
             Button(L10n.text("好")) { model.notice = "" }
@@ -166,9 +219,10 @@ struct BackupDashboard: View {
                         .padding(10)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    if localScanner.cloudOnlyCount > 0 {
+                    let pendingCloudCount = max(localScanner.cloudOnlyCount, model.pendingCloudFetchJobCount)
+                    if pendingCloudCount > 0 {
                         NavigationLink { CloudFetchView() } label: {
-                            Label(L10n.text("iCloud 未下载（待拉取）：{0} 项", [String(localScanner.cloudOnlyCount)]), systemImage: "icloud.and.arrow.down")
+                            Label(L10n.text("iCloud 未下载（待拉取）：{0} 项", [String(pendingCloudCount)]), systemImage: "icloud.and.arrow.down")
                                 .font(.footnote)
                         }
                     }
@@ -303,7 +357,7 @@ struct JobRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: job.statusSymbol)
-                .font(.title2).foregroundStyle(job.hasLiveWarning ? .orange : job.skippedExisting ? .gray : job.state == .completed ? .green : .blue).accessibilityHidden(true)
+                .font(.title2).foregroundStyle(job.needsCloudFetch ? .orange : job.hasLiveWarning ? .orange : job.skippedExisting ? .gray : job.state == .completed ? .green : .blue).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 if showDate { Text(name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading) }
                 else {

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import Photos
 
 /// Cancels PhotoKit downloads too, rather than only pausing the later HTTP upload.
@@ -116,5 +117,130 @@ final class ResourceFileWriter: @unchecked Sendable {
 enum PhotoResourceWriter {
     static func write(resource: PHAssetResource, url: URL, control: ExportControl?) async throws {
         try await ResourceFileWriter.write(resource: resource, url: url, control: control)
+    }
+}
+
+/// Classifies native/PhotoKit export errors into stable Harbor error codes, walking
+/// `NSUnderlyingErrorKey` / `NSMultipleUnderlyingErrorsKey` so wrapped iCloud errors
+/// are never misattributed to generic `ENGINE_ERROR` or `FILE_ACCESS`.
+enum ExportErrorClassifier {
+    static let cloudOriginalNotDownloaded = "CLOUD_ORIGINAL_NOT_DOWNLOADED"
+
+    static func classify(_ error: Error, stage: String = "export") -> String {
+        if let harbor = error as? HarborError { return harbor.code }
+        let chain = errorChain(error as NSError)
+        let isOfflineExport = (stage == "export" || stage == "staging_recovery")
+
+        for ns in chain {
+            if isPermissionError(ns) { return "PHOTO_PERMISSION" }
+        }
+        for ns in chain {
+            if isDiskFullError(ns) { return "DISK_FULL" }
+        }
+        if isOfflineExport {
+            for ns in chain {
+                if isCloudNotDownloadedError(ns) { return cloudOriginalNotDownloaded }
+            }
+        }
+        for ns in chain {
+            if isResourceMissingError(ns) { return "RESOURCE_MISSING" }
+        }
+        for ns in chain {
+            if ns.domain == NSCocoaErrorDomain || ns.domain == NSPOSIXErrorDomain { return "FILE_ACCESS" }
+        }
+        return "ENGINE_ERROR"
+    }
+
+    static func systemCode(_ error: Error) -> String? {
+        if let harbor = error as? HarborError { return harbor.systemCode }
+        let chain = errorChain(error as NSError)
+        for ns in chain where isRelevantDiagnosticDomain(ns.domain) {
+            if isCloudNotDownloadedError(ns) || isPermissionError(ns) || isDiskFullError(ns) || isResourceMissingError(ns) {
+                return "\(ns.domain):\(ns.code)"
+            }
+        }
+        if let first = chain.first(where: { isRelevantDiagnosticDomain($0.domain) }) {
+            return "\(first.domain):\(first.code)"
+        }
+        return nil
+    }
+
+    private static func errorChain(_ root: NSError) -> [NSError] {
+        var result: [NSError] = []
+        var queue: [NSError] = [root]
+        var index = 0
+        while index < queue.count && result.count < 12 {
+            let current = queue[index]
+            index += 1
+            result.append(current)
+            if let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError {
+                queue.append(underlying)
+            }
+            if let multiple = current.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] {
+                queue.append(contentsOf: multiple)
+            }
+        }
+        return result
+    }
+
+    private static func isPermissionError(_ ns: NSError) -> Bool {
+        if ns.domain == PHPhotosErrorDomain {
+            return ns.code == PHPhotosError.accessUserDenied.rawValue || ns.code == PHPhotosError.accessRestricted.rawValue
+        }
+        if ns.domain == NSCocoaErrorDomain {
+            return ns.code == NSFileReadNoPermissionError || ns.code == NSFileWriteNoPermissionError
+        }
+        if ns.domain == NSPOSIXErrorDomain {
+            return ns.code == Int(EACCES) || ns.code == Int(EPERM)
+        }
+        return false
+    }
+
+    private static func isDiskFullError(_ ns: NSError) -> Bool {
+        if ns.domain == PHPhotosErrorDomain {
+            return ns.code == PHPhotosError.notEnoughSpace.rawValue
+        }
+        if ns.domain == NSCocoaErrorDomain {
+            return ns.code == NSFileWriteOutOfSpaceError
+        }
+        if ns.domain == NSPOSIXErrorDomain {
+            return ns.code == Int(ENOSPC)
+        }
+        return false
+    }
+
+    private static func isCloudNotDownloadedError(_ ns: NSError) -> Bool {
+        if ns.domain == PHPhotosErrorDomain {
+            // 3164 = PHPhotosError.networkAccessRequired, 3169 = networkError
+            return ns.code == PHPhotosError.networkAccessRequired.rawValue || ns.code == 3169
+        }
+        if ns.domain == NSURLErrorDomain {
+            return true
+        }
+        if ns.domain.contains("CloudPhotoLibrary") || ns.domain.contains("CPL") || ns.domain.contains("CKError") {
+            return true
+        }
+        return false
+    }
+
+    private static func isResourceMissingError(_ ns: NSError) -> Bool {
+        if ns.domain == PHPhotosErrorDomain {
+            // 3201 = identifierNotFound, 3302 = invalidResource, 3303 = missingResource
+            return ns.code == 3201 || ns.code == 3302 || ns.code == 3303
+        }
+        if ns.domain == NSCocoaErrorDomain {
+            return ns.code == NSFileNoSuchFileError || ns.code == NSFileReadNoSuchFileError
+        }
+        if ns.domain == NSPOSIXErrorDomain {
+            return ns.code == Int(ENOENT)
+        }
+        return false
+    }
+
+    private static func isRelevantDiagnosticDomain(_ domain: String) -> Bool {
+        if [NSCocoaErrorDomain, NSPOSIXErrorDomain, NSURLErrorDomain, PHPhotosErrorDomain].contains(domain) {
+            return true
+        }
+        return domain.contains("CloudPhotoLibrary") || domain.contains("CPL") || domain.contains("CKError")
     }
 }

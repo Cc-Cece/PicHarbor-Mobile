@@ -1063,3 +1063,14 @@ iCloud 未开启或同步暂停|iCloud Disabled or Sync Paused
 电脑已重置配对记录，请重新扫描电脑二维码配对。|The computer reset its pairing record. Scan the QR code on your computer to pair again.
 目标电脑的证书指纹与已保存记录不一致，请重新扫码确认。|The computer's certificate fingerprint does not match the saved record. Scan the QR code again to confirm.
 请将电脑端和手机端 PicHarbor 更新到最新版本。|Update both PicHarbor Desktop and Mobile to the latest version.
+iCloud 未下载 {0} 项|iCloud not downloaded ({0})
+原件尚未下载到本机，请先前往拉取页面从 iCloud 下载后再手动备份。|The original is not downloaded on this device. Fetch it from iCloud first, then manually back it up again.
+原件未下载|Original not downloaded
+去拉取|Fetch now
+去拉取全部待拉取项目（{0} 项）|Fetch all pending items ({0})
+失败 {0}|Failed {0}
+已加入 {0} · 已跳过已备份 {1}|Added {0} · Skipped backed up {1}
+已预选 {0} 项，点击下方按钮后才会开始拉取。|Preselected {0} items. Tap the button below when you are ready to start fetching.
+待拉取|To fetch
+待拉取 {0}|To fetch {0}
+本地相册中未找到该项目的原件文件，可能已被移除或不可访问。|The original file for this item was not found in the local photo library. It may have been removed or is inaccessible.

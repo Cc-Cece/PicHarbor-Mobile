@@ -101,6 +101,8 @@ final class HarborModel: ObservableObject {
     @Published var notice = ""
     @Published private(set) var queueNoticeID = UUID()
     @Published private(set) var queueNoticeCount = 0
+    @Published private(set) var enqueueSummary: EnqueueSummary?
+    func dismissEnqueueSummary() { enqueueSummary = nil }
     private var savedWifiOnly = true
     @Published var applePairAvailable = false
     @Published var initialized = false
@@ -204,6 +206,8 @@ final class HarborModel: ObservableObject {
         activityCache[key] = result; return result
     }
     var activeCount: Int { visibleJobs.filter { $0.state.active || $0.state == .queued }.count }
+    var failedJobCount: Int { visibleJobs.filter { ActivityStatus.failed.matches($0) }.count }
+    var pendingCloudFetchJobCount: Int { visibleJobs.filter { ActivityStatus.pendingFetch.matches($0) }.count }
     var completedCount: Int {
         BackupDerivedState.completedCount(completedAssets: completedAssets, visibleJobs: visibleJobs, account: account)
     }
@@ -681,6 +685,7 @@ final class HarborModel: ObservableObject {
             if feedback { notice = L10n.text("请先继续备份，或等待当前批次加入完成。") }; return
         }
         enqueueing = true; enqueueProcessed = 0; enqueueTotal = assets.count; stopEnqueue = false
+        if feedback { enqueueSummary = nil }
         recovery.begin(account: targetAccount)
         defer {
             enqueueing = false
@@ -719,6 +724,7 @@ final class HarborModel: ObservableObject {
         let baseProcessed = backedUpSkipped
         let totalCount = assets.count
         let stopFlag = stopEnqueueFlag
+        let editPolicy = snapshot.edits
         let probeResults = await BackgroundScanPipeline.runBoundedScan(
             items: remaining,
             maxConcurrency: BackgroundScanPipeline.defaultConcurrency,
@@ -730,17 +736,22 @@ final class HarborModel: ObservableObject {
                 }
             },
             work: { entry in
-                let local = await LocalAvailabilityScanner.probePrimaryLocal(entry.asset)
+                let local = await LocalAvailabilityScanner.probePrimaryLocal(entry.asset, edits: editPolicy)
                 return (entry.asset, entry.revision, local)
             }
         )
 
-        var chunk: [BackupJob] = [], added = 0, cloudSkipped = 0
+        LocalAvailabilityScanner.shared.recordBatchProbeResults(
+            probeResults.map { (id: $0.0.localIdentifier, stamp: LocalAvailabilityScanner.stamp(for: $0.0), available: $0.2) }
+        )
+
+        var chunk: [BackupJob] = [], added = 0
+        var cloudSkippedIDs: [String] = []
         do {
             for (offset, item) in probeResults.enumerated() {
                 guard account == targetAccount, !switching, !stopEnqueue, !Task.isCancelled, !storageFailed else { break }
                 if !item.2 {
-                    cloudSkipped += 1
+                    cloudSkippedIDs.append(item.0.localIdentifier)
                     continue
                 }
                 let asset = item.0
@@ -776,9 +787,14 @@ final class HarborModel: ObservableObject {
             }
             // A stop/account change keeps only committed chunks, never a partial task.
             if feedback && !stopEnqueue && !Task.isCancelled {
-                if added > 0 || backedUpSkipped > 0 || cloudSkipped > 0 {
-                    if added > 0 { queueNoticeCount = added; queueNoticeID = UUID() }
-                    notice = L10n.text("已加入 {0} · 已跳过已备份 {1} · iCloud 未下载 {2}", [String(added), String(backedUpSkipped), String(cloudSkipped)])
+                let summary = EnqueueSummary.make(
+                    addedCount: added,
+                    backedUpSkippedCount: backedUpSkipped,
+                    cloudSkippedAssetIDs: cloudSkippedIDs
+                )
+                if summary.addedCount > 0 || summary.backedUpSkippedCount > 0 || summary.hasCloudSkipped {
+                    if summary.addedCount > 0 { queueNoticeCount = summary.addedCount; queueNoticeID = UUID() }
+                    enqueueSummary = summary
                 } else {
                     notice = L10n.text("这些项目已有备份任务或已经完成，请到活动中查看或重试。")
                 }
@@ -1480,11 +1496,18 @@ final class HarborModel: ObservableObject {
             if stage == "pair_commit" && job.isLive && job.settings.live != .motion && !current.resources.isEmpty { stage = current.failureStage ?? stage }
             job = current
             if let confirmationBegan { job.lastConfirmationSeconds = max(0, ProcessInfo.processInfo.systemUptime - confirmationBegan) }
-            let code = (error as? HarborError)?.code ?? ((error as NSError).domain == NSCocoaErrorDomain ? "FILE_ACCESS" : "ENGINE_ERROR")
+            let code = ExportErrorClassifier.classify(error, stage: stage)
             if workerStages[job.id] == .preparation && job.resources.isEmpty {
                 // No manifest or transport references an interrupted export.
                 // Do not leave partial prefetch files outside the byte budget.
                 try? FileManager.default.removeItem(at: engine.home.appendingPathComponent("Staging/\(job.id)", isDirectory: true))
+            }
+            if stage == "export" || stage == "staging_recovery" {
+                if code == ExportErrorClassifier.cloudOriginalNotDownloaded {
+                    LocalAvailabilityScanner.shared.markCloudOnly(assetID: job.assetID)
+                } else if !["JOB_PAUSED", "ACCOUNT_CHANGED", "WAITING_NETWORK", "STAGING_BUFFER_WAIT", "SOURCE_SETTLING"].contains(code) {
+                    LocalAvailabilityScanner.shared.evict(assetIDs: [job.assetID])
+                }
             }
             if ProxyNodeHealth.isTransportFailure(code), ProxyManager.shared.preferences.enabled, workerStages[job.id] != .preparation {
                 job.proxyFailures = Array(Set((job.proxyFailures ?? []) + [job.proxyLastNode ?? ""]))
@@ -1495,8 +1518,7 @@ final class HarborModel: ObservableObject {
             // commit RPC, so a retry must not get stuck querying an unsent commit.
             job.recordFailure(code, stage: stage, committingResourceID: committingResourceID)
             job.attempts += 1
-            let system = error as NSError
-            job.failureSystemCode = [NSCocoaErrorDomain, NSPOSIXErrorDomain, NSURLErrorDomain, "PHPhotosErrorDomain"].contains(system.domain) ? "\(system.domain):\(system.code)" : nil
+            job.failureSystemCode = ExportErrorClassifier.systemCode(error)
             if code == "STAGING_BUFFER_WAIT" { job.state = .waiting; job.retryAt = Date(timeIntervalSinceNow: 5); job.attempts = max(0, job.attempts - 1) }
             else if code == "SOURCE_SETTLING" {
                 job.waitForSource()
@@ -1508,7 +1530,7 @@ final class HarborModel: ObservableObject {
             else if code == "REMOTE_NOT_VISIBLE" { job.waitForConfirmation() }
             else if ["NETWORK_ERROR", "UPLOAD_EXPIRED", "PREVIOUS_BACKUP_NOT_VISIBLE", "STAGE_TIMEOUT", "NO_PROGRESS_TIMEOUT", "PROXY_UNAVAILABLE"].contains(code) {
                 job.retryFailure(code, policy: BackupExecutionContext.lease?.policy ?? resolvedExecutionPolicy)
-            } else { job.state = ["PAIR_PROTOCOL_UNVERIFIED", "PAIR_COMMIT_REJECTED", "SOURCE_CHANGED", "SOURCE_RECOVERY_MISMATCH", "SOURCE_SNAPSHOT_LOCKED", "PHOTO_PERMISSION", "LOGIN_REQUIRED"].contains(code) ? .attention : .failed }
+            } else { job.state = [ExportErrorClassifier.cloudOriginalNotDownloaded, "PAIR_PROTOCOL_UNVERIFIED", "PAIR_COMMIT_REJECTED", "SOURCE_CHANGED", "SOURCE_RECOVERY_MISMATCH", "SOURCE_SNAPSHOT_LOCKED", "PHOTO_PERMISSION", "LOGIN_REQUIRED"].contains(code) ? .attention : .failed }
             // Unified core: mirror the failure / pause / network outcome.
             // Best effort; an illegal core edge changes nothing.
             if coreAdapter.isCoreJob(job) { await coreAdapter.mirrorNativeState(job) }
@@ -1818,7 +1840,7 @@ final class HarborModel: ObservableObject {
         } catch { notice = error.localizedDescription }
     }
     func pause(_ id: String) async {
-        guard var job = lookupJob(id), job.account == account, job.state != .completed, job.state != .cancelled else { return }
+        guard var job = lookupJob(id), job.account == account, job.state != .completed, job.state != .cancelled, !job.needsCloudFetch else { return }
         exports[id]?.cancel("JOB_PAUSED")
         executionLeases[id]?.cancel("JOB_PAUSED")
         job.state = .paused; try? await persist(job)
@@ -1858,7 +1880,7 @@ final class HarborModel: ObservableObject {
         let transports = Set(tasks.map(\.taskIdentifier))
         let useProxy = ProxyManager.shared.preferences.enabled
         var changes: [BackupJob] = [], resumed = Set<String>()
-        for var value in jobs where selected.contains(value.id) && value.account == account && [.paused, .failed, .attention].contains(value.state) {
+        for var value in jobs where selected.contains(value.id) && value.account == account && [.paused, .failed, .attention].contains(value.state) && !value.needsCloudFetch {
             value.requestStagingRecovery()
             uploadPlans.removeValue(forKey: value.id)
             let restartTransport = useProxy || (value.proxyPort ?? 0) > 0 || value.repairStaging == true
@@ -1895,7 +1917,7 @@ final class HarborModel: ObservableObject {
             while workers.contains(id) { try? await Task.sleep(for: .milliseconds(50)) }
         }
         guard !updatingNetwork, !switching else { return }
-        guard var job = lookupJob(id), job.account == account, job.state != .completed, job.state != .cancelled else { return }
+        guard var job = lookupJob(id), job.account == account, job.state != .completed, job.state != .cancelled, !job.needsCloudFetch else { return }
         job.requestStagingRecovery()
         if useCurrentConfirmationPolicy { job.settings.strictLiveConfirmation = settings.requiresStrictConfirmation }
         uploadPlans.removeValue(forKey: id)

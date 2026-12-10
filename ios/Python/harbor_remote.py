@@ -89,7 +89,7 @@ COMMON={'language':['system','zh-CN','zh-HK','zh-TW','zh-Hans','zh-Hant','yue-Ha
  'appearance':['system','light','dark'],'palette':['system','lavender','sage','peach','blue','rose','teal','amber'],
  'quality':['original','saver','quota'],'pipelineMode':['automatic','custom','balanced','battery','fast','conservative'],
  'automatic':bool,'wifiOnly':bool,'syncAlbums':bool,'archiveEnabled':bool,'archiveDays':(1,90),
- 'activitySource':['all','manual','automatic'],'activityStatus':['all','unfinished','completed','failed'],'activityGrouping':['batch','day'],
+ 'activitySource':['all','manual','automatic'],'activityStatus':['all','unfinished','completed','failed','pendingFetch'],'activityGrouping':['batch','day'],
  'archiveSource':['all','manual','automatic']}
 REGISTRY={
  'ios':{**{k:v for k,v in COMMON.items() if k not in ('palette','activityGrouping')},'language':['system','zh-Hans','en','yue-Hant-HK'],'live':['automatic','motion','applePair','appleReconcile'],'edits':['both','original','current'],

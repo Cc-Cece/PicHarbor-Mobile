@@ -164,11 +164,15 @@ final class CloudOriginalFetcher: ObservableObject {
         }
     }
 
-    private init() {
+    private convenience init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PicHarbor", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        queueURL = folder.appendingPathComponent("cloud-fetch-queue.json")
+        self.init(queueURL: folder.appendingPathComponent("cloud-fetch-queue.json"), monitorNetwork: true)
+    }
+
+    init(queueURL: URL, monitorNetwork: Bool = false) {
+        self.queueURL = queueURL
         if let data = try? Data(contentsOf: queueURL),
            let decoded = try? JSONDecoder().decode([CloudFetchQueueItem].self, from: data) {
             queue = decoded.map { item in
@@ -177,15 +181,17 @@ final class CloudOriginalFetcher: ObservableObject {
                 return copy
             }
         }
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        refreshDeviceConditions()
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let wifi = path.status == .satisfied && !path.isExpensive
-            Task { @MainActor [weak self] in
-                self?.isOnWiFi = wifi
+        if monitorNetwork {
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            refreshDeviceConditions()
+            pathMonitor.pathUpdateHandler = { [weak self] path in
+                let wifi = path.status == .satisfied && !path.isExpensive
+                Task { @MainActor [weak self] in
+                    self?.isOnWiFi = wifi
+                }
             }
+            pathMonitor.start(queue: monitorQueue)
         }
-        pathMonitor.start(queue: monitorQueue)
     }
 
     func refreshDeviceConditions() {
@@ -201,7 +207,7 @@ final class CloudOriginalFetcher: ObservableObject {
     func buildQueue(from assets: [PHAsset], albumAssetIDs: Set<String>?, completedAssetIDs: Set<String>) {
         let scanner = LocalAvailabilityScanner.shared
         let candidates = assets.filter { asset in
-            if scanner.isLocalCached(asset) == true { return false }
+            if scope != .selectedMedia && scanner.isLocalCached(asset) == true { return false }
             switch scope {
             case .allCloudOnly:
                 return true
@@ -236,6 +242,20 @@ final class CloudOriginalFetcher: ObservableObject {
         queue = items
         statusMessage = items.isEmpty ? L10n.text("当前范围内没有待拉取的 iCloud 原图。") : L10n.text("已准备 {0} 项待拉取。", [String(items.count)])
         persistQueue()
+    }
+
+    /// Preselects specific assets in `.selectedMedia` scope without starting any download.
+    /// The user explicitly decides inside `CloudFetchView` whether to start fetching.
+    func preselect(assetIDs: Set<String>) {
+        guard !assetIDs.isEmpty, !running else { return }
+        scope = .selectedMedia
+        selectedAssetIDs = assetIDs
+        if !queue.isEmpty {
+            queue.removeAll()
+            paused = false
+            persistQueue()
+        }
+        statusMessage = L10n.text("已预选 {0} 项，点击下方按钮后才会开始拉取。", [String(assetIDs.count)])
     }
 
     /// Switches to `.selectedMedia` scope and enqueues the cloud-only subset of user-picked assets.
@@ -340,9 +360,6 @@ final class CloudOriginalFetcher: ObservableObject {
                 "skipped": self.skippedCount,
                 "paused": self.paused,
             ])
-            if self.doneCount > 0 {
-                Task { await HarborModel.shared.automaticScan() }
-            }
             if !self.paused && self.remainingCount == 0 {
                 self.statusMessage = L10n.text("拉取完成：成功 {0}，失败 {1}。", [String(self.doneCount), String(self.failedCount)])
             }
@@ -432,7 +449,7 @@ final class CloudOriginalFetcher: ObservableObject {
             PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject
         }
         guard let asset = fetched else { return (.skipped, nil, nil) }
-        let resources: [PHAssetResource] = autoreleasepool { AssetInformation.resources(asset) }
+        let resources: [PHAssetResource] = autoreleasepool { AssetInformation.exportResources(asset, edits: .both) }
         guard !resources.isEmpty else { return (.skipped, asset, nil) }
 
         let retryBackoffs: [UInt64] = [2, 5]

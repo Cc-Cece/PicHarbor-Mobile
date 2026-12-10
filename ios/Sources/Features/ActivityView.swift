@@ -8,10 +8,20 @@ struct ActivityView: View {
     @AppStorage("activity.status.v2") private var statusRaw = "all"
     @AppStorage("activity.archive.source.v1") private var archivedSourceRaw = "all"
     @State private var displayed = QueueScaling.chunkSize
+    @State private var openCloudFetch = false
     var source: ActivitySource { ActivitySource(rawValue: archived ? archivedSourceRaw : sourceRaw) ?? .all }
     var status: ActivityStatus { archived ? .completed : ActivityStatus(rawValue: statusRaw) ?? .all }
     var batches: [ActivityBatch] { model.activityBatches(archived: archived, source: source, status: status) }
     var filtered: [BackupJob] { batches.flatMap(\.matching) }
+    private var scopedActiveJobs: [BackupJob] {
+        archived ? [] : model.activityJobs(archived: false).filter { source.matches($0) }
+    }
+    private var failedCount: Int {
+        scopedActiveJobs.filter { ActivityStatus.failed.matches($0) }.count
+    }
+    private var pendingFetchJobs: [BackupJob] {
+        scopedActiveJobs.filter { ActivityStatus.pendingFetch.matches($0) }
+    }
     var body: some View {
         List {
             Section {
@@ -21,6 +31,40 @@ struct ActivityView: View {
                 if !archived { Picker(L10n.text("任务状态"), selection: $statusRaw) {
                     ForEach(ActivityStatus.allCases) { Text($0.title).tag($0.rawValue) }
                 }.pickerStyle(.segmented).accessibilityIdentifier("activity.status").remoteSetting("activityStatus") }
+                if !archived && (failedCount > 0 || !pendingFetchJobs.isEmpty) {
+                    HStack(spacing: 12) {
+                        Button {
+                            statusRaw = ActivityStatus.failed.rawValue
+                        } label: {
+                            Label(L10n.text("失败 {0}", [String(failedCount)]), systemImage: "exclamationmark.circle")
+                                .font(.caption.weight(status == .failed ? .semibold : .regular))
+                                .foregroundStyle(failedCount > 0 ? .red : .secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("activity.count.failed")
+                        Button {
+                            statusRaw = ActivityStatus.pendingFetch.rawValue
+                        } label: {
+                            Label(L10n.text("待拉取 {0}", [String(pendingFetchJobs.count)]), systemImage: "icloud.and.arrow.down")
+                                .font(.caption.weight(status == .pendingFetch ? .semibold : .regular))
+                                .foregroundStyle(!pendingFetchJobs.isEmpty ? .orange : .secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("activity.count.pendingFetch")
+                        Spacer()
+                    }
+                }
+            }
+            if !archived && status == .pendingFetch && !pendingFetchJobs.isEmpty {
+                Section {
+                    Button {
+                        CloudOriginalFetcher.shared.preselect(assetIDs: Set(pendingFetchJobs.map(\.assetID)))
+                        openCloudFetch = true
+                    } label: {
+                        Label(L10n.text("去拉取全部待拉取项目（{0} 项）", [String(pendingFetchJobs.count)]), systemImage: "icloud.and.arrow.down")
+                    }
+                    .accessibilityIdentifier("activity.goFetchAll")
+                }
             }
             if batches.isEmpty && (!archived || model.engine.records.isEmpty) { ContentUnavailableView(L10n.text("暂无符合条件的任务"), systemImage: "clock", description: Text(L10n.text("调整来源或状态筛选，查看其他备份活动。"))) }
             ForEach(batches.prefix(displayed)) { batch in
@@ -36,6 +80,7 @@ struct ActivityView: View {
                 Section { NavigationLink { LegacyBackupRecordsView() } label: { Label(L10n.text("旧版记录"), systemImage: "clock.arrow.circlepath") } }
             }
         }.navigationTitle(archived ? L10n.text("归档记录") : L10n.text("活动"))
+        .navigationDestination(isPresented: $openCloudFetch) { CloudFetchView() }
         .task { await model.autoArchive(force: true) }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ActivityActionsMenu(jobs: filtered, archived: archived) } }
     }

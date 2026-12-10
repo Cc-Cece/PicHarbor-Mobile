@@ -216,7 +216,7 @@ private struct PhotoGrid: UIViewRepresentable {
                   let asset = context.coordinator.assetsByID[id],
                   let cell = grid.cellForItem(at: path) as? PhotoCell else { continue }
             cell.applySelection(selecting: selecting, selected: selected.contains(id))
-            cell.applyState(state(for: asset), selecting: selecting, skipped: states[id]?.skipped == true, warning: states[id]?.liveWarning == true)
+            cell.applyState(state(for: asset), selecting: selecting, skipped: states[id]?.skipped == true, warning: states[id]?.liveWarning == true, needsCloudFetch: states[id]?.needsCloudFetch == true)
             cell.accessibilityTraits = selected.contains(id) ? [.button, .selected] : .button
         }
     }
@@ -237,7 +237,7 @@ private struct PhotoGrid: UIViewRepresentable {
                 guard let self, let asset = self.assetsByID[id] else { return cell }
                 cell.configure(asset, manager: self.parent.manager)
                 cell.applySelection(selecting: self.parent.selecting, selected: self.parent.selected.contains(id))
-                cell.applyState(self.parent.state(for: asset), selecting: self.parent.selecting, skipped: self.parent.states[id]?.skipped == true, warning: self.parent.states[id]?.liveWarning == true)
+                cell.applyState(self.parent.state(for: asset), selecting: self.parent.selecting, skipped: self.parent.states[id]?.skipped == true, warning: self.parent.states[id]?.liveWarning == true, needsCloudFetch: self.parent.states[id]?.needsCloudFetch == true)
                 cell.accessibilityTraits = self.parent.selected.contains(id) ? [.button, .selected] : .button
                 return cell
             }
@@ -360,10 +360,14 @@ private final class PhotoCell: UICollectionViewCell {
             selectionIcon.image = nil
         }
     }
-    func applyState(_ state: JobState?, selecting: Bool, skipped: Bool = false, warning: Bool = false) {
+    func applyState(_ state: JobState?, selecting: Bool, skipped: Bool = false, warning: Bool = false, needsCloudFetch: Bool = false) {
         cloud.isHidden = selecting || state == nil || state == .cancelled
-        accessibilityValue = state == .completed && skipped ? L10n.text("已存在，跳过") : state?.title
+        accessibilityValue = needsCloudFetch ? L10n.text("原件未下载") : state == .completed && skipped ? L10n.text("已存在，跳过") : state?.title
         guard let state else { return }
+        if needsCloudFetch {
+            cloud.tintColor = .systemOrange; cloud.backgroundColor = UIColor.black.withAlphaComponent(0.8)
+            cloud.image = UIImage(systemName: "icloud.and.arrow.down"); return
+        }
         if warning && state == .completed {
             accessibilityValue = L10n.text("已保存 · 动态部分未确认")
             cloud.tintColor = .systemOrange; cloud.backgroundColor = UIColor.black.withAlphaComponent(0.8)
@@ -428,6 +432,7 @@ struct AssetDetailView: View {
     @State private var shareDirectory: URL?
     @State private var shareTask: Task<Void, Never>?
     @State private var shareControl: ExportControl?
+    @State private var openCloudFetch = false
     var resources: [PHAssetResource] { AssetInformation.resources(asset) }
     var name: String { resources.first?.originalFilename ?? L10n.text("照片或视频") }
     var typeName: String { asset.mediaSubtypes.contains(.photoLive) ? "Live Photo" : asset.mediaType == .video ? L10n.text("视频") : L10n.text("照片") }
@@ -453,10 +458,23 @@ struct AssetDetailView: View {
                 if sizeFailed { Button(L10n.text("下载原件并读取大小")) { downloadSize = true; sizeReadID = UUID() } }
                 if sharing { HStack { ProgressView(); Text(L10n.text("正在准备分享，可能需要下载原件…")); Button(L10n.text("取消")) { shareControl?.cancel("JOB_PAUSED"); shareTask?.cancel() } }.font(.caption) }
                 Button { Task { await model.enqueue([asset]) } } label: { Label(L10n.text("备份此项目"), systemImage: "icloud.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).disabled(model.account.isEmpty)
-                if let job = model.visibleJobs.first(where: { $0.assetID == asset.localIdentifier }) { NavigationLink { JobDetailView(id: job.id) } label: { Label(job.displayStatus, systemImage: "clock") } }
+                if model.enqueueSummary?.cloudSkippedAssetIDs.contains(asset.localIdentifier) == true {
+                    Button {
+                        CloudOriginalFetcher.shared.preselect(assetIDs: [asset.localIdentifier])
+                        model.dismissEnqueueSummary()
+                        openCloudFetch = true
+                    } label: {
+                        Label(L10n.text("iCloud 未下载 {0} 项", ["1"]), systemImage: "icloud.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("asset.cloudSkippedFetch")
+                }
+                if let job = model.visibleJobs.first(where: { $0.assetID == asset.localIdentifier }) { NavigationLink { JobDetailView(id: job.id) } label: { Label(job.displayStatus, systemImage: job.needsCloudFetch ? "icloud.and.arrow.down" : "clock") } }
             }.padding()
         }
         .navigationTitle(L10n.text("照片详情")).navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openCloudFetch) { CloudFetchView() }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(L10n.text("关闭")) { dismiss() } }
             ToolbarItemGroup(placement: .topBarTrailing) {

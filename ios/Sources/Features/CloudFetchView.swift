@@ -203,7 +203,9 @@ private struct CloudFetchMediaPickerView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
     private var cloudOnlyAssets: [PHAsset] {
-        model.library.assets.filter { scanner.isLocalCached($0) != true }
+        model.library.assets.filter {
+            scanner.isLocalCached($0) != true || fetcher.selectedAssetIDs.contains($0.localIdentifier)
+        }
     }
 
     var body: some View {

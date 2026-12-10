@@ -193,7 +193,18 @@ enum ResourceExporter {
                 try Task.checkCancellation()
                 let name = (resource.originalFilename as NSString).lastPathComponent
                 let path = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension((name as NSString).pathExtension)
-                try await PhotoResourceWriter.write(resource: resource, url: path, control: control)
+                do {
+                    try await PhotoResourceWriter.write(resource: resource, url: path, control: control)
+                } catch {
+                    let code = ExportErrorClassifier.classify(error, stage: "export")
+                    let sysCode = (error as? HarborError)?.systemCode ?? ExportErrorClassifier.systemCode(error)
+                    if ["RESOURCE_MISSING", "FILE_ACCESS", "ENGINE_ERROR"].contains(code),
+                       await LocalAvailabilityScanner.isResourceInCloudOfflineCheck(asset: asset, resource: resource) {
+                        throw HarborError(ExportErrorClassifier.cloudOriginalNotDownloaded, systemCode: sysCode)
+                    }
+                    if let harbor = error as? HarborError { throw harbor }
+                    throw HarborError(code, systemCode: sysCode)
+                }
                 let digest = try await hashAsync(path)
                 result.append(MediaResource(role: role, path: path.path, name: name, sha1: digest.0, sha256: digest.1, size: digest.2))
             }
