@@ -31,8 +31,8 @@ struct OfficialNodeUsage: Codable, Equatable {
         let explicit = nodeDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !explicit.isEmpty { return explicit }
         let trimmedRegion = region.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedRegion.isEmpty { return L10n.text("内置节点 · {0}", [trimmedRegion]) }
-        return L10n.text("内置节点")
+        if !trimmedRegion.isEmpty { return L10n.text("测试节点 · {0}", [trimmedRegion]) }
+        return L10n.text("测试节点")
     }
 
     var isUnlimitedQuota: Bool { quota <= 0 }
@@ -68,26 +68,26 @@ enum OfficialNodeUnavailableReason: String, Equatable {
     var fallbackMessage: String {
         switch self {
         case .overQuota:
-            return L10n.text("官方节点流量配额已耗尽，已自动切换回您原有的代理设置。")
+            return L10n.text("测试节点流量配额已耗尽，已自动切换回您原有的代理设置。")
         case .expired:
-            return L10n.text("官方节点账号已到期，已自动切换回您原有的代理设置。")
+            return L10n.text("测试节点账号已到期，已自动切换回您原有的代理设置。")
         case .disabled:
-            return L10n.text("官方节点账号已被停用，已自动切换回您原有的代理设置。")
+            return L10n.text("测试节点账号已被停用，已自动切换回您原有的代理设置。")
         case .unavailable:
-            return L10n.text("官方节点当前不可用，已自动切换回您原有的代理设置。")
+            return L10n.text("测试节点当前不可用，已自动切换回您原有的代理设置。")
         }
     }
 
     var statusBanner: String {
         switch self {
         case .overQuota:
-            return L10n.text("流量配额已耗尽，当前无法启用官方节点。")
+            return L10n.text("流量配额已耗尽，当前无法启用测试节点。")
         case .expired:
-            return L10n.text("账号已到期，当前无法启用官方节点。")
+            return L10n.text("账号已到期，当前无法启用测试节点。")
         case .disabled:
-            return L10n.text("账号已被停用，当前无法启用官方节点。")
+            return L10n.text("账号已被停用，当前无法启用测试节点。")
         case .unavailable:
-            return L10n.text("官方节点当前不可用，请稍后重试。")
+            return L10n.text("测试节点当前不可用，请稍后重试。")
         }
     }
 }
@@ -112,8 +112,8 @@ struct OfficialNodeConfigData: Codable, Equatable {
         let explicit = nodeDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !explicit.isEmpty { return explicit }
         let trimmedRegion = region.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedRegion.isEmpty { return L10n.text("内置节点 · {0}", [trimmedRegion]) }
-        return L10n.text("内置节点")
+        if !trimmedRegion.isEmpty { return L10n.text("测试节点 · {0}", [trimmedRegion]) }
+        return L10n.text("测试节点")
     }
 }
 
@@ -148,7 +148,7 @@ enum OfficialNodeError: LocalizedError, Equatable {
         case .invalidCredentials(let text):
             return text.isEmpty ? L10n.text("用户名或密码错误。") : text
         case .tokenExpired:
-            return L10n.text("登录令牌已失效，请重新登录以继续同步配额与配置。")
+            return L10n.text("登录状态已过期，请重新登录。")
         case .accountUnavailable(let text):
             return text.isEmpty ? L10n.text("账号已停用、已到期或流量配额已耗尽。") : text
         case .rateLimited(let retryAfter, _):
@@ -157,9 +157,9 @@ enum OfficialNodeError: LocalizedError, Equatable {
             }
             return L10n.text("请求过于频繁，请稍后再试。")
         case .serverError(_, let text):
-            return text.isEmpty ? L10n.text("官方节点服务暂时不可用，请稍后重试。") : text
+            return text.isEmpty ? L10n.text("测试节点服务暂时不可用，请稍后重试。") : text
         case .networkError:
-            return L10n.text("无法连接官方节点服务，请检查网络后重试。")
+            return L10n.text("无法连接测试节点服务，请检查网络后重试。")
         }
     }
 }
@@ -682,7 +682,7 @@ final class OfficialNodeManager: ObservableObject {
     var displayName: String {
         if let usage { return usage.resolvedDisplayName }
         if let profile = proxy.officialManagedProfile { return profile.name }
-        return L10n.text("内置节点")
+        return L10n.text("测试节点")
     }
 
     var hasBoundManagedProfile: Bool { proxy.hasOfficialManagedProfile }
@@ -1025,7 +1025,7 @@ final class OfficialNodeManager: ObservableObject {
     private func handleTokenExpired() async {
         needsReauth = true
         defaults.set(true, forKey: Keys.needsReauth)
-        statusBanner = L10n.text("登录令牌已失效，请重新登录以继续同步配额与配置。")
+        statusBanner = L10n.text("登录状态已过期，请重新登录。")
         // Do NOT delete the bound managed profile here.
         // Only fall back if there is no usable bound profile or last known usage was already unavailable.
         if !isBoundProfileUsable && (officialNodeEnabled || proxy.isOfficialManagedActive) {

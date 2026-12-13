@@ -99,9 +99,9 @@ internal object LoginWebViewProxy {
 
     fun bannerMessage(status: Status): String = when (status) {
         Status.PREPARING -> ""
-        Status.PROXIED_OFFICIAL -> "当前登录已通过官方内置节点连接"
+        Status.PROXIED_OFFICIAL -> "当前登录已通过测试节点连接"
         Status.PROXIED_USER -> "当前登录已通过已启用的代理连接"
-        Status.DIRECT_DISABLED -> "当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。"
+        Status.DIRECT_DISABLED -> "当前未启用代理，正在直连 Google；若无法加载，请先启用代理配置。"
         Status.DIRECT_PROXY_FAILED -> "代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。"
         Status.DIRECT_UNSUPPORTED -> "当前系统 WebView 不支持应用内代理，已尝试直连 Google；若无法加载，请更新系统 WebView 或使用系统代理。"
     }

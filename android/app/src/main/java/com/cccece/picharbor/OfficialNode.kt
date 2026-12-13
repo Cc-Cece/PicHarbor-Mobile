@@ -33,17 +33,17 @@ enum class OfficialNodeUnavailableReason(val code: String) {
     UNAVAILABLE("unavailable");
 
     fun fallbackMessage(): String = when (this) {
-        OVER_QUOTA -> "官方节点流量配额已耗尽，已自动切换回您原有的代理设置。"
-        EXPIRED -> "官方节点账号已到期，已自动切换回您原有的代理设置。"
-        DISABLED -> "官方节点账号已被停用，已自动切换回您原有的代理设置。"
-        UNAVAILABLE -> "官方节点当前不可用，已自动切换回您原有的代理设置。"
+        OVER_QUOTA -> "测试节点流量配额已耗尽，已自动切换回您原有的代理设置。"
+        EXPIRED -> "测试节点账号已到期，已自动切换回您原有的代理设置。"
+        DISABLED -> "测试节点账号已被停用，已自动切换回您原有的代理设置。"
+        UNAVAILABLE -> "测试节点当前不可用，已自动切换回您原有的代理设置。"
     }
 
     fun statusBanner(): String = when (this) {
-        OVER_QUOTA -> "流量配额已耗尽，当前无法启用官方节点。"
-        EXPIRED -> "账号已到期，当前无法启用官方节点。"
-        DISABLED -> "账号已被停用，当前无法启用官方节点。"
-        UNAVAILABLE -> "官方节点当前不可用，请稍后重试。"
+        OVER_QUOTA -> "流量配额已耗尽，当前无法启用测试节点。"
+        EXPIRED -> "账号已到期，当前无法启用测试节点。"
+        DISABLED -> "账号已被停用，当前无法启用测试节点。"
+        UNAVAILABLE -> "测试节点当前不可用，请稍后重试。"
     }
 }
 
@@ -66,8 +66,8 @@ data class OfficialNodeUsage(
             val explicit = nodeDisplayName.trim()
             if (explicit.isNotEmpty()) return explicit
             val trimmedRegion = region.trim()
-            if (trimmedRegion.isNotEmpty()) return "内置节点 · $trimmedRegion"
-            return "内置节点"
+            if (trimmedRegion.isNotEmpty()) return "测试节点 · $trimmedRegion"
+            return "测试节点"
         }
 
     val isUnlimitedQuota: Boolean get() = quota <= 0L
@@ -144,8 +144,8 @@ data class OfficialNodeConfigData(
             val explicit = nodeDisplayName.trim()
             if (explicit.isNotEmpty()) return explicit
             val trimmedRegion = region.trim()
-            if (trimmedRegion.isNotEmpty()) return "内置节点 · $trimmedRegion"
-            return "内置节点"
+            if (trimmedRegion.isNotEmpty()) return "测试节点 · $trimmedRegion"
+            return "测试节点"
         }
 }
 
@@ -170,14 +170,14 @@ sealed class OfficialNodeException(val userMessage: String) : Exception(userMess
     class InvalidRedeemCode(msg: String) : OfficialNodeException(msg.ifBlank { "兑换码无效、已过期或名额已用完。" })
     class UsernameExists(msg: String) : OfficialNodeException(msg.ifBlank { "用户名已被注册，请更换其他用户名。" })
     class InvalidCredentials(msg: String) : OfficialNodeException(msg.ifBlank { "用户名或密码错误。" })
-    class TokenExpired(msg: String = "") : OfficialNodeException("登录令牌已失效，请重新登录以继续同步配额与配置。")
+    class TokenExpired(msg: String = "") : OfficialNodeException("登录状态已过期，请重新登录。")
     class AccountUnavailable(msg: String) : OfficialNodeException(msg.ifBlank { "账号已停用、已到期或流量配额已耗尽。" })
     class RateLimited(val retryAfterSeconds: Int?, msg: String = "") : OfficialNodeException(
         if (retryAfterSeconds != null && retryAfterSeconds > 0) "请求过于频繁，请在 $retryAfterSeconds 秒后重试。"
         else "请求过于频繁，请稍后再试。"
     )
-    class ServerError(val statusCode: Int, msg: String) : OfficialNodeException(msg.ifBlank { "官方节点服务暂时不可用，请稍后重试。" })
-    class NetworkError : OfficialNodeException("无法连接官方节点服务，请检查网络后重试。")
+    class ServerError(val statusCode: Int, msg: String) : OfficialNodeException(msg.ifBlank { "测试节点服务暂时不可用，请稍后重试。" })
+    class NetworkError : OfficialNodeException("无法连接测试节点服务，请检查网络后重试。")
 }
 
 data class OfficialNodeUploadParams(
@@ -687,7 +687,7 @@ data class OfficialNodeUiState(
     val isLoggedIn: Boolean = false,
     val username: String = "",
     val usage: OfficialNodeUsage? = null,
-    val displayName: String = "内置节点",
+    val displayName: String = "测试节点",
     val officialNodeEnabled: Boolean = false,
     val hasBoundManagedProfile: Boolean = false,
     val isBoundProfileUsable: Boolean = false,
@@ -737,7 +737,7 @@ class OfficialNodeManager(
         val hasBound = proxy.hasOfficialManagedProfile()
         val enabled = storage.loadBoolean(Keys.ENABLED, false) && proxy.isOfficialManagedActive()
         val needsReauth = storage.loadBoolean(Keys.NEEDS_REAUTH, false)
-        val displayName = savedUsage?.resolvedDisplayName ?: proxy.officialManagedDisplayName() ?: "内置节点"
+        val displayName = savedUsage?.resolvedDisplayName ?: proxy.officialManagedDisplayName() ?: "测试节点"
         return OfficialNodeUiState(
             isLoggedIn = loggedIn,
             username = savedUser,
@@ -747,7 +747,7 @@ class OfficialNodeManager(
             hasBoundManagedProfile = hasBound,
             isBoundProfileUsable = computeBoundProfileUsable(hasBound, savedUsage),
             needsReauth = needsReauth,
-            statusBanner = if (needsReauth) "登录令牌已失效，请重新登录以继续同步配额与配置。" else savedUsage?.unavailableReason(nowMsProvider())?.statusBanner().orEmpty()
+            statusBanner = if (needsReauth) "登录状态已过期，请重新登录。" else savedUsage?.unavailableReason(nowMsProvider())?.statusBanner().orEmpty()
         )
     }
 
@@ -815,7 +815,7 @@ class OfficialNodeManager(
                 _state.update { it.copy(errorMessage = error.userMessage) }
                 false
             } catch (_: Exception) {
-                _state.update { it.copy(errorMessage = "无法连接官方节点服务，请检查网络后重试。") }
+                _state.update { it.copy(errorMessage = "无法连接测试节点服务，请检查网络后重试。") }
                 false
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -840,7 +840,7 @@ class OfficialNodeManager(
                 _state.update { it.copy(errorMessage = error.userMessage) }
                 false
             } catch (_: Exception) {
-                _state.update { it.copy(errorMessage = "无法连接官方节点服务，请检查网络后重试。") }
+                _state.update { it.copy(errorMessage = "无法连接测试节点服务，请检查网络后重试。") }
                 false
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -929,7 +929,7 @@ class OfficialNodeManager(
                             }
                         } catch (error: Exception) {
                             fallbackToUserProxy(OfficialNodeUnavailableReason.UNAVAILABLE)
-                            _state.update { it.copy(errorMessage = (error as? EngineFailure)?.let { f -> Messages.error(f.code) } ?: "官方节点当前不可用，请稍后重试。") }
+                            _state.update { it.copy(errorMessage = (error as? EngineFailure)?.let { f -> Messages.error(f.code) } ?: "测试节点当前不可用，请稍后重试。") }
                         }
                     } else {
                         val token = storage.loadToken()
@@ -1031,7 +1031,7 @@ class OfficialNodeManager(
             } catch (error: OfficialNodeException) {
                 if (!silent) _state.update { it.copy(errorMessage = error.userMessage) }
             } catch (_: Exception) {
-                if (!silent) _state.update { it.copy(errorMessage = "无法连接官方节点服务，请检查网络后重试。") }
+                if (!silent) _state.update { it.copy(errorMessage = "无法连接测试节点服务，请检查网络后重试。") }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -1073,7 +1073,7 @@ class OfficialNodeManager(
                 needsReauth = true,
                 hasBoundManagedProfile = hasBound,
                 isBoundProfileUsable = usable,
-                statusBanner = "登录令牌已失效，请重新登录以继续同步配额与配置。"
+                statusBanner = "登录状态已过期，请重新登录。"
             )
         }
         if (!usable && (_state.value.officialNodeEnabled || proxy.isOfficialManagedActive())) {

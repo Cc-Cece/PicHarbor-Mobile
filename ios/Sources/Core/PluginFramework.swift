@@ -506,14 +506,14 @@ enum ModuleManifestParser {
             guard !rawHash.isEmpty, matches(sha256HexRegex, rawHash) else {
                 throw ModuleFrameworkError(
                     code: ModuleErrorCodes.manifestInvalid,
-                    message: L10n.text("隐藏插件缺少有效的解锁码 SHA-256 哈希。")
+                    message: L10n.text("插件配置无效。")
                 )
             }
         } else if !rawHash.isEmpty {
             guard matches(sha256HexRegex, rawHash) else {
                 throw ModuleFrameworkError(
                     code: ModuleErrorCodes.manifestInvalid,
-                    message: L10n.text("插件解锁码 SHA-256 哈希格式无效。")
+                    message: L10n.text("插件配置无效。")
                 )
             }
         }
@@ -524,19 +524,19 @@ enum ModuleManifestParser {
         if manifest.execution.kind == ModuleExecutionLayers.nativeProcess || layers.contains(ModuleExecutionLayers.nativeProcess) {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.unsupportedExecutionLayer,
-                message: L10n.text("移动端不支持原生进程层插件，无法安装。")
+                message: L10n.text("当前设备不支持此插件，无法安装。")
             )
         }
         if manifest.execution.kind == ModuleExecutionLayers.jsSandbox || layers.contains(ModuleExecutionLayers.jsSandbox) {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.unsupportedExecutionLayer,
-                message: L10n.text("移动端本轮暂不支持 JS 沙箱层插件，无法安装。")
+                message: L10n.text("当前设备不支持此插件，无法安装。")
             )
         }
         guard ModuleExecutionLayers.supportedMobile.contains(manifest.execution.kind) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.unsupportedExecutionLayer,
-                message: L10n.text("移动端仅支持声明式与服务器遥控层插件。")
+                message: L10n.text("当前设备不支持此插件，无法安装。")
             )
         }
     }
@@ -776,7 +776,7 @@ final class ModuleSignatureVerifier {
         guard manifest.trustTier == ModuleTrustTiers.official else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.thirdPartyNotSupported,
-                message: L10n.text("当前仅允许安装通过官方副署验证的插件包。")
+                message: L10n.text("仅支持安装官方签名的插件包。")
             )
         }
 
@@ -784,7 +784,7 @@ final class ModuleSignatureVerifier {
         guard FileManager.default.fileExists(atPath: sigURL.path) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureMissing,
-                message: L10n.text("插件包缺少官方副署文件 signature.json，已拒绝安装。")
+                message: L10n.text("插件包缺少签名文件，无法安装。")
             )
         }
 
@@ -795,36 +795,36 @@ final class ModuleSignatureVerifier {
         } catch {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureFormat,
-                message: L10n.text("签名文件 signature.json 格式无效，已拒绝安装。")
+                message: L10n.text("插件签名文件无效，无法安装。")
             )
         }
 
         guard !envelope.keyId.isEmpty, !envelope.payload.isEmpty, !envelope.signature.isEmpty else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureFormat,
-                message: L10n.text("签名信封缺少 key_id、payload 或 signature 字段。")
+                message: L10n.text("插件签名信息不完整，无法安装。")
             )
         }
 
         guard let trustedKey = keyRing.key(for: envelope.keyId) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureKey,
-                message: L10n.text("签名密钥未受官方信任，已拒绝安装。")
+                message: L10n.text("插件签名不受信任，无法安装。")
             )
         }
 
         guard trustedKey.trustTier == ModuleTrustTiers.official else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.thirdPartyNotSupported,
-                message: L10n.text("签名密钥无权签发官方插件，已拒绝安装。")
+                message: L10n.text("插件签名不受信任，无法安装。")
             )
         }
 
         guard let rawPayload = Data(base64Encoded: envelope.payload) else {
-            throw ModuleFrameworkError(code: ModuleErrorCodes.signatureFormat, message: L10n.text("签名载荷 Base64 解码失败。"))
+            throw ModuleFrameworkError(code: ModuleErrorCodes.signatureFormat, message: L10n.text("插件签名格式无效。"))
         }
         guard let rawSig = Data(base64Encoded: envelope.signature) else {
-            throw ModuleFrameworkError(code: ModuleErrorCodes.signatureFormat, message: L10n.text("签名数据 Base64 解码失败。"))
+            throw ModuleFrameworkError(code: ModuleErrorCodes.signatureFormat, message: L10n.text("插件签名格式无效。"))
         }
 
         guard !rawPayload.isEmpty,
@@ -832,7 +832,7 @@ final class ModuleSignatureVerifier {
               Self.isStrictDerEcdsaSignature(rawSig) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureFormat,
-                message: L10n.text("签名不符合严格的 DER ECDSA/SHA-256 格式规范。")
+                message: L10n.text("插件签名格式无效。")
             )
         }
 
@@ -843,14 +843,14 @@ final class ModuleSignatureVerifier {
         } catch {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureFormat,
-                message: L10n.text("签名不符合严格的 DER ECDSA/SHA-256 格式规范。")
+                message: L10n.text("插件签名格式无效。")
             )
         }
 
         guard publicKey.isValidSignature(ecdsaSig, for: rawPayload) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureInvalid,
-                message: L10n.text("官方 ECDSA 副署验签失败，插件包可能已被篡改。")
+                message: L10n.text("插件签名验证失败，文件可能已损坏。")
             )
         }
 
@@ -860,7 +860,7 @@ final class ModuleSignatureVerifier {
         } catch {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signatureFormat,
-                message: L10n.text("已签名的载荷不是合法 JSON。")
+                message: L10n.text("插件签名格式无效。")
             )
         }
 
@@ -872,14 +872,14 @@ final class ModuleSignatureVerifier {
               payload.trustTier == ModuleTrustTiers.official else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.signaturePayloadMismatch,
-                message: L10n.text("签名载荷元数据与插件清单不一致，已拒绝安装。")
+                message: L10n.text("插件签名与插件信息不匹配，无法安装。")
             )
         }
 
         guard !payload.files.isEmpty, payload.files[PluginFrameworkConstants.manifestFileName] != nil else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.packageIntegrityFailed,
-                message: L10n.text("签名文件哈希清单必须覆盖 module.json 及全部包内文件。")
+                message: L10n.text("插件包完整性校验失败，无法安装。")
             )
         }
 
@@ -887,7 +887,7 @@ final class ModuleSignatureVerifier {
         guard actualHashes.count == payload.files.count else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.packageIntegrityFailed,
-                message: L10n.text("插件包文件数量与签名清单不匹配，存在缺失或未签名文件。")
+                message: L10n.text("插件包完整性校验失败，无法安装。")
             )
         }
 
@@ -896,7 +896,7 @@ final class ModuleSignatureVerifier {
                   actualSha256.caseInsensitiveCompare(expectedSha256) == .orderedSame else {
                 throw ModuleFrameworkError(
                     code: ModuleErrorCodes.packageIntegrityFailed,
-                    message: L10n.text("插件包文件完整性校验失败，文件内容已被篡改。")
+                    message: L10n.text("插件包完整性校验失败，无法安装。")
                 )
             }
         }
@@ -1795,7 +1795,7 @@ final class PluginRegistryManager: ObservableObject {
         guard PluginUnlockCode.isValidFormat(rawCode) else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.unlockCodeInvalidFormat,
-                message: L10n.text("请输入 8 位字母数字兑换码（含 4–6 位数字）。")
+                message: L10n.text("兑换码无效")
             )
         }
         let codeHash = PluginUnlockCode.sha256Hex(for: rawCode)
@@ -1806,7 +1806,7 @@ final class PluginRegistryManager: ObservableObject {
         guard let firstMatch = matches.first else {
             throw ModuleFrameworkError(
                 code: ModuleErrorCodes.unlockCodeMismatch,
-                message: L10n.text("兑换码无效，请检查后重试。")
+                message: L10n.text("兑换码无效")
             )
         }
         for match in matches {
@@ -1843,7 +1843,7 @@ final class PluginRegistryManager: ObservableObject {
             if manifest.id == PluginFrameworkConstants.officialNodePluginID {
                 throw ModuleFrameworkError(
                     code: ModuleErrorCodes.moduleAlreadyInstalled,
-                    message: L10n.text("官方节点插件已预注册，不能通过导入包覆盖。")
+                    message: L10n.text("该插件已内置，无需重复导入。")
                 )
             }
             let records = loadRegistryRecords()
@@ -1928,7 +1928,7 @@ final class PluginRegistryManager: ObservableObject {
     @discardableResult
     func setPluginEnabled(pluginID: String, enabled: Bool) throws -> PluginSnapshot {
         guard pluginID != PluginFrameworkConstants.officialNodePluginID else {
-            throw ModuleFrameworkError(code: ModuleErrorCodes.manifestInvalid, message: L10n.text("官方节点启停由官方节点控制器管理。"))
+            throw ModuleFrameworkError(code: ModuleErrorCodes.manifestInvalid, message: L10n.text("请在测试节点页面管理启停状态。"))
         }
         var records = loadRegistryRecords()
         guard let idx = records.firstIndex(where: { $0.id == pluginID }) else {
@@ -1977,7 +1977,7 @@ final class PluginRegistryManager: ObservableObject {
 
     func uninstallPlugin(pluginID: String) throws {
         guard pluginID != PluginFrameworkConstants.officialNodePluginID else {
-            throw ModuleFrameworkError(code: ModuleErrorCodes.manifestInvalid, message: L10n.text("官方预注册插件不支持卸载。"))
+            throw ModuleFrameworkError(code: ModuleErrorCodes.manifestInvalid, message: L10n.text("内置插件不支持卸载。"))
         }
         var records = loadRegistryRecords()
         let before = records.count
@@ -2078,10 +2078,10 @@ final class PluginRegistryManager: ObservableObject {
         ModuleManifest(
             schemaVersion: PluginFrameworkConstants.manifestSchemaVersion,
             id: PluginFrameworkConstants.officialNodePluginID,
-            name: L10n.text("官方节点"),
-            nameKey: L10n.text("官方节点"),
-            description: L10n.text("PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。"),
-            descriptionKey: L10n.text("PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。"),
+            name: L10n.text("测试节点"),
+            nameKey: L10n.text("测试节点"),
+            description: L10n.text("提供开箱即用的测试中转节点，登录后可直接用于备份连接。"),
+            descriptionKey: L10n.text("提供开箱即用的测试中转节点，登录后可直接用于备份连接。"),
             version: PluginFrameworkConstants.officialNodePluginVersion,
             author: "PicHarbor Official",
             trustTier: ModuleTrustTiers.official,
@@ -2103,7 +2103,7 @@ final class PluginRegistryManager: ObservableObject {
             networkEgress: ModuleNetworkEgressDeclaration(
                 protocols: ["https", "socks5"],
                 allowedHosts: [],
-                reasonKey: L10n.text("官方节点账号验证、配额查询、托管节点下发与代理出口连接")
+                reasonKey: L10n.text("测试节点账号验证、配额查询与中转连接")
             ),
             contributions: ModuleContributions(),
             i18n: nil,
@@ -2119,22 +2119,22 @@ final class PluginRegistryManager: ObservableObject {
             PluginInternalPrivilege(
                 id: "host.proxy.managed_profile",
                 title: L10n.text("受管代理配置通道"),
-                description: L10n.text("自动写入并切换隐藏的官方托管代理配置，不影响用户自有代理列表。")
+                description: L10n.text("自动管理测试节点代理配置，不影响用户自有代理列表。")
             ),
             PluginInternalPrivilege(
                 id: "host.credentials.secure_token",
                 title: L10n.text("宿主安全令牌存储"),
-                description: L10n.text("通过系统安全存储（Keystore / 钥匙串）持久化官方节点登录会话令牌。")
+                description: L10n.text("通过系统安全存储持久化测试节点登录会话。")
             ),
             PluginInternalPrivilege(
                 id: "host.login_webview.proxy_route",
                 title: L10n.text("登录网页代理路由"),
-                description: L10n.text("在 Google 账号网页登录时自动将流量路由至已激活的官方节点。")
+                description: L10n.text("在 Google 账号网页登录时自动通过测试节点连接。")
             ),
             PluginInternalPrivilege(
                 id: "host.telemetry.anonymized_upload",
                 title: L10n.text("匿名上传连接遥测"),
-                description: L10n.text("经注册页明示同意后，采集本地哈希脱敏后的上传连接统计数据。")
+                description: L10n.text("经注册页同意后，采集脱敏后的上传连接统计数据。")
             ),
         ]
     }

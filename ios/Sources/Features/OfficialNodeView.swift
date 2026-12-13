@@ -40,13 +40,13 @@ struct OfficialNodeView<PluginFooter: View>: View {
             }
             pluginFooter
         }
-        .navigationTitle(L10n.text("官方节点"))
+        .navigationTitle(L10n.text("测试节点"))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .task {
             await officialNode.refreshOnPageEnter()
         }
-        .alert(L10n.text("官方节点提示"), isPresented: Binding(
+        .alert(L10n.text("测试节点提示"), isPresented: Binding(
             get: { !officialNode.fallbackAlert.isEmpty },
             set: { if !$0 { officialNode.clearFallbackAlert() } }
         )) {
@@ -54,13 +54,13 @@ struct OfficialNodeView<PluginFooter: View>: View {
         } message: {
             Text(officialNode.fallbackAlert)
         }
-        .confirmationDialog(L10n.text("退出官方节点账号？"), isPresented: $confirmLogout, titleVisibility: .visible) {
+        .confirmationDialog(L10n.text("退出测试节点账号？"), isPresented: $confirmLogout, titleVisibility: .visible) {
             Button(L10n.text("退出登录"), role: .destructive) {
                 Task { await officialNode.logout() }
             }
             Button(L10n.text("取消"), role: .cancel) {}
         } message: {
-            Text(L10n.text("仅注销当前设备令牌，并恢复您原有的代理设置。"))
+            Text(L10n.text("将退出当前账号，并恢复您原有的代理设置。"))
         }
     }
 
@@ -75,7 +75,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
             .accessibilityIdentifier("officialNode.mode")
         }
 
-        Section(header: Text(mode == .register ? L10n.text("注册官方节点账号") : L10n.text("登录官方节点账号"))) {
+        Section(header: Text(mode == .register ? L10n.text("注册测试节点账号") : L10n.text("登录测试节点账号"))) {
             TextField(L10n.text("用户名"), text: $username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -95,7 +95,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
         if mode == .register {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.text("为优化备份连接稳定性，使用官方节点将采集以下非敏感统计数据："))
+                    Text(L10n.text("为优化备份连接稳定性，使用测试节点将采集以下非敏感统计数据："))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Text(L10n.text("采集项目：域名、字节数、成功/失败类别、延迟、上传参数、格式/大小/实况标记、文件名哈希、账号截断哈希。"))
@@ -132,7 +132,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
                 if officialNode.busy {
                     ProgressView(mode == .register ? L10n.text("正在注册并配置节点…") : L10n.text("正在登录并配置节点…"))
                 } else {
-                    Text(mode == .register ? L10n.text("注册并启用官方节点") : L10n.text("登录并启用官方节点"))
+                    Text(mode == .register ? L10n.text("注册并启用测试节点") : L10n.text("登录并启用测试节点"))
                 }
             }
             .disabled(officialNode.busy || (mode == .register && !consentAgreed))
@@ -145,7 +145,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
                     .accessibilityIdentifier("officialNode.error")
             }
         } footer: {
-            Text(L10n.text("官方节点配置由应用自动托管，不展示底层节点地址、凭据或原始配置内容，且不影响您自有的代理配置。"))
+            Text(L10n.text("启用测试节点不会影响您自有的代理配置。"))
         }
     }
 
@@ -153,7 +153,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
     private var statusSections: some View {
         if officialNode.needsReauth {
             Section {
-                Label(L10n.text("登录令牌已失效，请重新登录以继续同步配额与配置。"), systemImage: "exclamationmark.triangle.fill")
+                Label(L10n.text("登录状态已过期，请重新登录。"), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.footnote)
                 SecureField(L10n.text("输入密码重新登录"), text: $reauthPassword)
@@ -185,14 +185,14 @@ struct OfficialNodeView<PluginFooter: View>: View {
             LabeledContent(L10n.text("账号"), value: officialNode.username)
                 .accessibilityIdentifier("officialNode.account")
             LabeledContent(L10n.text("账号状态"), value: accountStatusLabel)
-            Toggle(L10n.text("启用官方节点"), isOn: Binding(
+            Toggle(L10n.text("启用测试节点"), isOn: Binding(
                 get: { officialNode.isOfficialNodeActive },
                 set: { enabled in Task { await officialNode.setOfficialNodeEnabled(enabled) } }
             ))
             .disabled(!canToggleNode)
             .accessibilityIdentifier("officialNode.toggle")
             if model.activeCount > 0 {
-                Text(L10n.text("请先暂停备份，再切换官方节点。"))
+                Text(L10n.text("请先暂停备份，再切换测试节点。"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -231,7 +231,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
         } header: {
             Text(L10n.text("配额与有效期"))
         } footer: {
-            Text(L10n.text("切换到自有代理配置时，官方节点会自动停用但保留登录状态；随时可在此重新启用。"))
+            Text(L10n.text("切换到自有代理配置时，测试节点会自动停用，随时可在此重新启用。"))
         }
 
         Section {
@@ -245,7 +245,7 @@ struct OfficialNodeView<PluginFooter: View>: View {
 
     private var accountStatusLabel: String {
         if officialNode.needsReauth {
-            return officialNode.isBoundProfileUsable ? L10n.text("令牌已失效（本地节点可用）") : L10n.text("令牌已失效")
+            return officialNode.isBoundProfileUsable ? L10n.text("登录已过期（当前仍可用）") : L10n.text("登录已过期")
         }
         guard let usage = officialNode.usage else { return L10n.text("待刷新") }
         switch usage.unavailableReason() {

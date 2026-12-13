@@ -93,12 +93,12 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     fun unlockPlugin(code:String,onResult:(String?)->Unit)=action {
         try {
             val unlocked=withContext(Dispatchers.IO){graph.plugins.unlockPlugin(code)}
-            message="已解锁：${unlocked.manifest.name}"
+            message="已添加：${unlocked.manifest.name}"
             onResult(null)
         } catch (error: ModuleFrameworkException) {
             onResult(error.message)
         } catch (_: Exception) {
-            onResult("兑换码无效，请检查后重试。")
+            onResult("兑换码无效")
         }
     }
     fun rehidePlugin(pluginId:String,origin:String)=action {

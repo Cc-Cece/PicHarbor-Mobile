@@ -104,9 +104,9 @@ class OfficialNodeIOSGuardTests(unittest.TestCase):
         self.assertIn("failed: true", login)
         self.assertLess(login.index("failed: true"), login.rindex("preparing = false"))
         for status_text in (
-            "当前登录已通过官方内置节点连接",
+            "当前登录已通过测试节点连接",
             "当前登录已通过已启用的代理连接",
-            "当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。",
+            "当前未启用代理，正在直连 Google；若无法加载，请先启用代理配置。",
             "代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。",
             "当前 iOS 版本低于 17，登录页面暂不支持内置代理，已尝试直连 Google；若无法加载，请升级系统或使用系统代理。",
         ):
@@ -115,11 +115,11 @@ class OfficialNodeIOSGuardTests(unittest.TestCase):
     def test_trilingual_localization_covers_official_node_keys(self):
         for lang in ("zh-Hans", "en", "zh-Hant-HK", "yue-Hant-HK"):
             content = self._read(f"Resources/{lang}.lproj/Localizable.strings")
-            self.assertIn('"官方节点" = ', content)
-            self.assertIn('"内置节点 · {0}" = ', content)
+            self.assertIn('"测试节点" = ', content)
+            self.assertIn('"测试节点 · {0}" = ', content)
             self.assertIn('"我已阅读并同意上述数据采集说明" = ', content)
-            self.assertIn('"官方节点流量配额已耗尽，已自动切换回您原有的代理设置。" = ', content)
-            self.assertIn('"当前登录已通过官方内置节点连接" = ', content)
+            self.assertIn('"测试节点流量配额已耗尽，已自动切换回您原有的代理设置。" = ', content)
+            self.assertIn('"当前登录已通过测试节点连接" = ', content)
             self.assertIn('"代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。" = ', content)
             self.assertIn('"当前 iOS 版本低于 17，登录页面暂不支持内置代理，已尝试直连 Google；若无法加载，请升级系统或使用系统代理。" = ', content)
 

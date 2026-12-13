@@ -97,13 +97,19 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
             'ProductValue("版本"',
             'ProductValue("作者"',
             'ProductValue("来源"',
-            'ProductValue("执行方式"',
             'title = "能力权限"',
             'ModuleCapabilities.title(cap)',
-            '"官方插件，可使用内部接口"',
         ):
             self.assertIn(required_in_about, about_block)
-        for forbidden_in_about in ("插件 ID", "最低宿主 API", "签名密钥", "框架状态", "ModuleCapabilities.description("):
+        for forbidden_in_about in (
+            "插件 ID",
+            "最低宿主 API",
+            "签名密钥",
+            "框架状态",
+            "ModuleCapabilities.description(",
+            "执行方式",
+            "可使用内部接口",
+        ):
             self.assertNotIn(forbidden_in_about, about_block)
 
     def test_no_verbose_privilege_wording_remains_in_sources_or_localizations(self):
@@ -116,6 +122,11 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
             "能力与权限声明",
             "Official Plugin Internal Privileges",
             "internal host privileges",
+            "解锁隐藏插件",
+            "官方插件，可使用内部接口",
+            "不展示底层节点地址",
+            "本轮仅支持注册与状态管理",
+            "官方 ECDSA 副署",
         )
         scan_paths = (
             list(SRC.rglob("*.kt"))
@@ -171,8 +182,7 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
             self.assertIn(code, fw)
 
         # Execution layer boundary: native_process and js_sandbox rejected
-        self.assertIn("移动端不支持原生进程层插件，无法安装。", fw)
-        self.assertIn("移动端本轮暂不支持 JS 沙箱层插件，无法安装。", fw)
+        self.assertIn("当前设备不支持此插件，无法安装。", fw)
         self.assertIn("ModuleExecutionLayers.NATIVE_PROCESS", fw)
         self.assertIn("ModuleExecutionLayers.JS_SANDBOX", fw)
 
@@ -185,16 +195,15 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         self.assertIn("能力权限", screen)
         import_block = screen[screen.index("private fun PluginImportConfirmationDialog("):screen.index("fun PluginDetailScreen(")]
         self.assertIn("ModuleCapabilities.title(cap)", import_block)
-        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数"):
+        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数", "执行方式", "可使用内部接口"):
             self.assertNotIn(forbidden_in_import, import_block)
         self.assertIn("vm.confirmPluginImport(", screen)
         self.assertIn("vm.cancelPluginImport()", screen)
         self.assertIn("model.importPluginZip(uri)", activity)
         self.assertIn("fun importPluginZip(", vm)
 
-        # Settings schema renderer & remote_server boundary disclosure
+        # Settings schema renderer
         self.assertIn("PluginSchemaSettingsSection(", screen)
-        self.assertIn("服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。", screen)
 
     def test_trilingual_localization_and_junit_coverage(self):
         en = json.loads((ROOT / "app/src/main/assets/localization/en.json").read_text(encoding="utf-8"))
@@ -206,20 +215,19 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
             "关于此插件",
             "官方插件",
             "第三方插件",
-            "执行方式",
             "能力权限",
             "未申请权限",
-            "官方插件，可使用内部接口",
             "输入兑换码",
-            "解锁隐藏插件",
             "兑换码",
-            "解锁",
+            "兑换码无效",
+            "确定",
             "重新隐藏",
             "重新隐藏此插件？",
             "隐藏后需重新输入兑换码才能在插件中心显示。",
             "暂无已安装插件",
-            "已解锁：{0}",
+            "已添加：{0}",
             "插件已重新隐藏",
+            "测试节点",
         ):
             self.assertIn(key, en)
             self.assertIn(key, hk)

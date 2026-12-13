@@ -40,11 +40,11 @@ enum GoogleLoginProxyState: Equatable {
         case .preparing:
             return ""
         case .proxiedOfficial:
-            return L10n.text("当前登录已通过官方内置节点连接")
+            return L10n.text("当前登录已通过测试节点连接")
         case .proxiedUser:
             return L10n.text("当前登录已通过已启用的代理连接")
         case .directDisabled:
-            return L10n.text("当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。")
+            return L10n.text("当前未启用代理，正在直连 Google；若无法加载，请先启用代理配置。")
         case .directProxyFailed:
             return L10n.text("代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。")
         case .directUnsupported:

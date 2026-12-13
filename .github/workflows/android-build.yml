@@ -21,6 +21,19 @@ jobs:
       - uses: ./android/.github/actions/setup-build
       - name: Verify fixed source provenance
         run: python tools/verify_engine.py
+      - name: Configure fixed debug signing
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.PICHARBOR_DEBUG_KEYSTORE_B64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.PICHARBOR_DEBUG_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DEBUG_KEYSTORE_B64" && -n "$DEBUG_KEYSTORE_PASSWORD" ]]; then
+            umask 077
+            DEBUG_KEYSTORE_PATH="$RUNNER_TEMP/picharbor-debug.p12"
+            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > "$DEBUG_KEYSTORE_PATH"
+            printf 'PICHARBOR_DEBUG_KEYSTORE=%s\nPICHARBOR_DEBUG_KEYSTORE_PASSWORD=%s\n' \
+              "$DEBUG_KEYSTORE_PATH" "$DEBUG_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          fi
       - name: Build without private release key or tests
         run: gradle :app:assembleDebug "-PbuildPython=$(which python)" --console=plain
       - name: Inspect bundled runtime and licenses
@@ -33,3 +46,6 @@ jobs:
             android/gpmc.lock.json
           if-no-files-found: error
           retention-days: 14
+      - name: Remove runner debug signing material
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/picharbor-debug.p12"

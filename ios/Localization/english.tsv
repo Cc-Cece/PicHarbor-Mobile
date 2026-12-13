@@ -1076,39 +1076,22 @@ iCloud 未下载 {0} 项|iCloud not downloaded ({0})
 本地相册中未找到该项目的原件文件，可能已被移除或不可访问。|The original file for this item was not found in the local photo library. It may have been removed or is inaccessible.
 16 位兑换码|16-character redeem code
 不限流量|Unlimited
-为优化备份连接稳定性，使用官方节点将采集以下非敏感统计数据：|To improve backup connection stability, using the official node collects the following non-sensitive metrics:
-仅注销当前设备令牌，并恢复您原有的代理设置。|Signs out only this device and restores your previous proxy settings.
-令牌已失效|Token expired
-令牌已失效（本地节点可用）|Token expired (local node usable)
 兑换码无效、已过期或名额已用完。|Redeem code is invalid, expired, or has no remaining uses.
 兑换码需为 16 位字符。|Redeem code must be 16 characters.
 内置节点|Built-in Node
 内置节点 · {0}|Built-in Node · {0}
-切换到自有代理配置时，官方节点会自动停用但保留登录状态；随时可在此重新启用。|Switching to your own proxy profile disables the official node while keeping your account signed in. You can re-enable it here anytime.
 到期时间|Expires
 刷新状态与配置|Refresh Status & Config
-启用官方节点|Enable Official Node
-官方节点|Official Node
-官方节点当前不可用，已自动切换回您原有的代理设置。|The official node is currently unavailable. Restored your previous proxy settings.
-官方节点当前不可用，请稍后重试。|The official node is currently unavailable. Please try again later.
-官方节点提示|Official Node Notice
-官方节点服务暂时不可用，请稍后重试。|Official node service is temporarily unavailable. Please try again later.
-官方节点流量配额已耗尽，已自动切换回您原有的代理设置。|Official node traffic quota exhausted. Restored your previous proxy settings.
-官方节点账号已到期，已自动切换回您原有的代理设置。|Official node account has expired. Restored your previous proxy settings.
-官方节点账号已被停用，已自动切换回您原有的代理设置。|Official node account has been disabled. Restored your previous proxy settings.
-官方节点配置由应用自动托管，不展示底层节点地址、凭据或原始配置内容，且不影响您自有的代理配置。|The official node profile is managed automatically. Server addresses, credentials, and raw configuration are never shown, and your own proxy profiles remain untouched.
 密码|Password
 密码长度需为 8–128 位。|Password must be 8–128 characters.
 已停用|Disabled
 已到期|Expired
 已用 / 配额|Used / Quota
 已用流量|Used Traffic
-当前正在使用官方节点，切换到下方自有配置将停用官方节点。|Official node is active. Switching to one of your profiles below disables the official node.
 待刷新|Pending refresh
 我已阅读并同意上述数据采集说明|I have read and agree to the data collection notice above
 操作方式|Action
 数据采集说明|Data Collection Notice
-无法连接官方节点服务，请检查网络后重试。|Could not connect to the official node service. Check your network and try again.
 正在使用：{0}|Active: {0}
 正在刷新…|Refreshing…
 正在注册并配置节点…|Registering and configuring node…
@@ -1118,20 +1101,13 @@ iCloud 未下载 {0} 项|iCloud not downloaded ({0})
 永不过期|Never expires
 永不采集：照片本体与内容、令牌、EXIF 地点信息。文件名与账号均在设备本地哈希打码，原始值不会离开设备。|Never collected: photo files or content, tokens, or EXIF location data. Filenames and accounts are hashed locally on-device and raw values never leave your device.
 注册|Register
-注册官方节点账号|Register Official Node Account
-注册并启用官方节点|Register & Enable Official Node
 流量配额|Traffic Quota
-流量配额已耗尽，当前无法启用官方节点。|Traffic quota exhausted. Official node cannot be enabled right now.
 用户名|Username
 用户名已被注册，请更换其他用户名。|Username is already taken. Please choose another.
 用户名或密码错误。|Incorrect username or password.
 用户名需为 3–32 位字母、数字、下划线、点或连字符。|Username must be 3–32 characters using letters, numbers, _, ., or -.
 登录|Sign In
-登录令牌已失效，请重新登录以继续同步配额与配置。|Your sign-in token has expired. Sign in again to keep syncing quota and configuration.
-登录官方节点账号|Sign In to Official Node Account
-登录并启用官方节点|Sign In & Enable Official Node
 节点状态|Node Status
-请先暂停备份，再切换官方节点。|Pause active backups before toggling the official node.
 请先阅读并同意数据采集说明。|Please read and agree to the data collection notice first.
 请检查输入内容后重试。|Please check your input and try again.
 请求过于频繁，请在 {0} 秒后重试。|Too many requests. Please try again in {0} seconds.
@@ -1139,11 +1115,8 @@ iCloud 未下载 {0} 项|iCloud not downloaded ({0})
 请输入密码。|Please enter your password.
 请输入用户名。|Please enter your username.
 账号已停用、已到期或流量配额已耗尽。|Account is disabled, expired, or out of traffic quota.
-账号已到期，当前无法启用官方节点。|Account has expired. Official node cannot be enabled right now.
-账号已被停用，当前无法启用官方节点。|Account has been disabled. Official node cannot be enabled right now.
 账号状态|Account Status
 输入密码重新登录|Enter password to sign in again
-退出官方节点账号？|Sign out of Official Node?
 退出登录|Sign Out
 配额与有效期|Quota & Expiry
 配额已耗尽|Quota Exhausted
@@ -1151,7 +1124,6 @@ iCloud 未下载 {0} 项|iCloud not downloaded ({0})
 重新登录|Sign In Again
 需要重新验证|Re-authentication Required
 JS 沙箱|JS Sandbox
-PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。|Official PicHarbor managed built-in node plugin providing zero-config relay connectivity and anonymized connection telemetry.
 {0}（{1}）|{0} ({1})
 下拉设置项至少需要一个选项。|A select setting must define at least one option.
 下拉设置项需要字符串选项值。|A select setting expects a string option value.
@@ -1163,7 +1135,6 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 不支持的网络出口协议。|Unsupported network egress protocol.
 事件订阅|Event Subscribe
 事件订阅主题无效。|Invalid event subscription topic.
-仅支持本地导入经官方 ECDSA 副署验证的 .zip 插件包。移动端支持声明式与服务器遥控层插件，原生进程层与 JS 沙箱层将被拒绝安装。|Only local .zip plugin packages with an official ECDSA countersignature are supported. Mobile accepts declarative and remote server layers; native process and JS sandbox packages are rejected.
 作者|Author
 作者：{0}|Author: {0}
 保存插件设置|Save Plugin Settings
@@ -1182,33 +1153,24 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 命令贡献 ID 格式无效。|Invalid command contribution ID format.
 命令贡献 ID 重复。|Duplicate command contribution ID.
 命令贡献项定义格式无效。|Invalid command contribution definition format.
-在 Google 账号网页登录时自动将流量路由至已激活的官方节点。|Automatically routes Google account WebView sign-in traffic through the active official node.
 声明了 networkEgress 但未请求 network.egress 能力。|Manifest specifies networkEgress without requesting the network.egress capability.
 声明式|Declarative
 备份范围已保存|Backup scope saved
 存在未知的插件设置项。|Unknown plugin setting key.
 安装插件失败，请重试。|Failed to install plugin. Please try again.
 官方|Official
-官方 ECDSA 副署验签失败，插件包可能已被篡改。|Official ECDSA countersignature verification failed. The package may have been tampered with.
-官方节点启停由官方节点控制器管理。|Official Node enable/disable is managed by the Official Node controller.
-官方节点插件已预注册，不能通过导入包覆盖。|The Official Node plugin is pre-registered and cannot be overwritten by an imported package.
-官方节点账号验证、配额查询、托管节点下发与代理出口连接|Official node authentication, quota checks, managed profile provisioning, and proxy egress connections.
-官方预注册插件不支持卸载。|Pre-registered official plugins cannot be uninstalled.
 宿主安全令牌存储|Host Secure Token Storage
 导入插件包 (.zip)|Import Plugin Package (.zip)
 将移除插件包文件与本地保存的插件设置。|This removes the plugin package files and locally saved plugin settings.
 已停止|Stopped
 已安装插件|Installed Plugins
-已签名的载荷不是合法 JSON。|Signed payload is not valid JSON.
 开关设置项需要布尔值。|Boolean setting expects a true or false value.
 异常|Crashed
-当前仅允许安装通过官方副署验证的插件包。|Only officially countersigned plugin packages can be installed.
 待确认的插件导入已失效，请重新选择文件。|Pending plugin import has expired. Please select the file again.
 必填插件设置项不能为空。|Required plugin setting cannot be empty.
 必填文本设置项不能为空。|Required text setting cannot be empty.
 所选值不在允许的选项范围内。|Selected value is not among the allowed options.
 所选文件不是有效的 ZIP 插件包。|The selected file is not a valid ZIP plugin package.
-提示：服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。|Note: Remote server layer plugins currently support registration and lifecycle state management only; the server remote-control protocol is not yet implemented.
 插件 ID 格式无效。|Invalid plugin ID format.
 插件不存在或已被卸载。|Plugin does not exist or has been uninstalled.
 插件中心|Plugin Center
@@ -1216,10 +1178,7 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 插件信任层级无效。|Invalid plugin trustTier.
 插件信息|Plugin Info
 插件包不允许包含符号链接。|Plugin packages must not contain symbolic links.
-插件包文件完整性校验失败，文件内容已被篡改。|Package file integrity verification failed. One or more files were modified.
-插件包文件数量与签名清单不匹配，存在缺失或未签名文件。|Package file count does not match the signed inventory. Missing or extra unsigned files detected.
 插件包缺少 module.json 清单文件。|Plugin package is missing module.json.
-插件包缺少官方副署文件 signature.json，已拒绝安装。|Plugin package is missing the official countersignature file signature.json. Installation rejected.
 插件压缩包 CRC 校验失败。|Plugin archive CRC checksum verification failed.
 插件压缩包使用了不支持的压缩方式。|Plugin archive uses an unsupported compression method.
 插件压缩包包含非法路径，已拒绝解压。|Plugin archive contains an unsafe path. Extraction rejected.
@@ -1273,7 +1232,6 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 日志上报|Logging
 显示密文|Show secret
 服务器遥控|Remote Server
-服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。|Remote server layer plugins currently support registration and lifecycle state management only; the server remote-control protocol is not yet implemented.
 未启用|Not enabled
 未找到指定插件。|Plugin not found.
 未能读取所选插件压缩包。|Could not read the selected plugin archive.
@@ -1284,67 +1242,39 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 登录网页代理路由|Login WebView Proxy Routing
 确认安装|Confirm & Install
 确认安装插件并授予权限|Confirm Plugin Install & Permissions
-移动端不支持原生进程层插件，无法安装。|Native process layer plugins are not supported on mobile. Installation rejected.
-移动端仅支持声明式与服务器遥控层插件。|Mobile only supports declarative and remote server layer plugins.
-移动端本轮暂不支持 JS 沙箱层插件，无法安装。|JS sandbox layer plugins are not supported on mobile in this release. Installation rejected.
-签名不符合严格的 DER ECDSA/SHA-256 格式规范。|Signature does not conform to strict DER ECDSA/SHA-256 format.
-签名信封缺少 key_id、payload 或 signature 字段。|Signature envelope is missing key_id, payload, or signature.
-签名密钥无权签发官方插件，已拒绝安装。|Signing key is not authorized for official plugins. Installation rejected.
-签名密钥未受官方信任，已拒绝安装。|Signing key is not trusted by PicHarbor. Installation rejected.
-签名数据 Base64 解码失败。|Failed to Base64-decode signature bytes.
-签名文件 signature.json 格式无效，已拒绝安装。|Invalid signature.json format. Installation rejected.
-签名文件哈希清单必须覆盖 module.json 及全部包内文件。|Signed file hash inventory must cover module.json and all package files.
-签名载荷 Base64 解码失败。|Failed to Base64-decode signature payload.
-签名载荷元数据与插件清单不一致，已拒绝安装。|Signed payload metadata does not match module.json. Installation rejected.
-签名载荷缺少文件哈希清单。|Signed payload is missing the file hash inventory.
-经注册页明示同意后，采集本地哈希脱敏后的上传连接统计数据。|Collects locally hashed, anonymized upload connection metrics after explicit consent during registration.
 网络出口|Network Egress
-自动写入并切换隐藏的官方托管代理配置，不影响用户自有代理列表。|Automatically writes and activates a hidden managed proxy profile without affecting user proxy profiles.
 被禁用|Disabled
 解析插件包失败，请检查文件是否为有效的 ZIP 插件包。|Failed to parse plugin package. Check that the file is a valid ZIP plugin archive.
 设置项定义格式无效。|Invalid setting schema definition.
 该插件已安装，请先卸载旧版本后再导入。|This plugin is already installed. Uninstall the existing version before importing.
 该插件已被安全策略禁用。|This plugin is blocked by security policy.
 该插件需要更高的宿主 API 版本，当前移动端版本不兼容。|This plugin requires a newer host API version that is incompatible with this mobile app.
-请先在官方节点详情页登录或注册账号|Sign in or register in Official Node details first.
 读取设置|Read Settings
 运行中|Running
 运行状态|State
-通过系统安全存储（Keystore / 钥匙串）持久化官方节点登录会话令牌。|Persists the official node session token in system secure storage (Keystore / Keychain).
 隐藏密文|Hide secret
 关于此插件|About This Plugin
 官方插件|Official Plugin
-官方插件，可使用内部接口|Official plugin; may use internal APIs.
 执行方式|Execution Mode
 未申请权限|No permissions requested
 第三方插件|Third-Party Plugin
 能力权限|Capabilities & Permissions
-8 位字母数字（含 4–6 位数字），不区分大小写|8 alphanumeric characters (4–6 digits), case-insensitive
 兑换码|Redeem Code
-兑换码无效，请检查后重试。|Invalid redeem code. Please check and try again.
-已解锁：{0}|Unlocked: {0}
 插件已重新隐藏|Plugin hidden again
-插件解锁码 SHA-256 哈希格式无效。|Invalid plugin unlock code SHA-256 hash format.
 暂无已安装插件|No installed plugins
-解锁|Unlock
-解锁隐藏插件|Unlock Hidden Plugin
 该插件不支持重新隐藏。|This plugin cannot be hidden again.
-请输入 8 位字母数字兑换码（含 4–6 位数字）。|Enter an 8-character alphanumeric redeem code (with 4–6 digits).
 输入兑换码|Enter Redeem Code
 重新隐藏|Hide Again
 重新隐藏失败，请重试。|Failed to hide plugin again. Please try again.
 重新隐藏此插件？|Hide this plugin again?
 隐藏后需重新输入兑换码才能在插件中心显示。|Once hidden, you will need to enter the redeem code again to show it in Plugin Center.
-隐藏插件缺少有效的解锁码 SHA-256 哈希。|Hidden plugin is missing a valid unlock code SHA-256 hash.
 已备份判定|Backed-Up Detection
 已备份判定模式|Backed-Up Match Mode
 宽松（默认）|Relaxed (Default)
 宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。|Relaxed: skips any photo whose content is unchanged if backed up under any policy. Strict: requires a backup under the current quality and policy; changing policy causes incremental and automatic backups to re-upload.
 当前范围没有待认领的本地照片。|No local photos in the current scope are waiting to be claimed.
 云端认领完成：已认领 {0} 项，剩余 {1} 项待备份|Cloud claim complete: {0} claimed, {1} remaining to back up
-当前登录已通过官方内置节点连接|Signed in via the official built-in node
 当前登录已通过已启用的代理连接|Signed in via the enabled proxy
-当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。|No proxy is enabled; connecting to Google directly. If it fails to load, enable the official node or a proxy profile first.
 代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。|The proxy node is unavailable; tried connecting to Google directly. If it still fails, check the node settings and retry.
 当前 iOS 版本低于 17，登录页面暂不支持内置代理，已尝试直连 Google；若无法加载，请升级系统或使用系统代理。|This iOS version is below 17, so the sign-in page cannot use the built-in proxy yet; tried connecting to Google directly. If it fails to load, update iOS or use a system proxy.
 正在准备代理连接…|Preparing proxy connection…
@@ -1359,3 +1289,58 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 将逐项核对云端并补备份缺失（本地原图 {0} 项 · iCloud 未下载 {1} 项）|Each item will be checked against the cloud and missing ones backed up ({0} local originals · {1} not downloaded from iCloud)
 保存范围|Save scope
 范围已保存，是否现在开始增量备份？|Scope saved. Start incremental backup now?
+为优化备份连接稳定性，使用测试节点将采集以下非敏感统计数据：|To improve backup connection reliability, using Test Node collects the following non-sensitive statistics:
+仅支持安装官方签名的插件包。|Only officially signed plugin packages can be installed.
+兑换码无效|Invalid redeem code
+内置插件不支持卸载。|Built-in plugins cannot be uninstalled.
+切换到自有代理配置时，测试节点会自动停用，随时可在此重新启用。|Switching to your own proxy profile disables Test Node automatically. You can re-enable it here anytime.
+启用测试节点|Enable Test Node
+启用测试节点不会影响您自有的代理配置。|Enabling Test Node does not affect your own proxy profiles.
+在 Google 账号网页登录时自动通过测试节点连接。|Routes Google web sign-in through Test Node automatically.
+将退出当前账号，并恢复您原有的代理设置。|This signs out the current account and restores your previous proxy settings.
+已添加：{0}|Added: {0}
+当前未启用代理，正在直连 Google；若无法加载，请先启用代理配置。|No proxy is enabled; connecting to Google directly. If it fails to load, enable a proxy profile first.
+当前正在使用测试节点，切换到下方自有配置将停用测试节点。|Currently using Test Node. Switching to your own profile below will disable Test Node.
+当前登录已通过测试节点连接|Signed in via Test Node
+当前设备不支持此插件，无法安装。|This plugin is not supported on this device and cannot be installed.
+提供开箱即用的测试中转节点，登录后可直接用于备份连接。|Provides a ready-to-use test relay node for backup connections after signing in.
+插件包完整性校验失败，无法安装。|Plugin package integrity check failed. Installation cancelled.
+插件包缺少签名文件，无法安装。|The plugin package is missing its signature file and cannot be installed.
+插件签名不受信任，无法安装。|The plugin signature is not trusted and cannot be installed.
+插件签名与插件信息不匹配，无法安装。|The plugin signature does not match the plugin metadata and cannot be installed.
+插件签名信息不完整，无法安装。|The plugin signature information is incomplete and cannot be installed.
+插件签名文件无效，无法安装。|The plugin signature file is invalid and cannot be installed.
+插件签名格式无效。|Invalid plugin signature format.
+插件签名验证失败，文件可能已损坏。|Plugin signature verification failed. The file may be corrupted.
+插件配置无效。|Invalid plugin configuration.
+支持导入官方签名的 .zip 插件包。|Supports importing officially signed .zip plugin packages.
+无法连接测试节点服务，请检查网络后重试。|Unable to connect to Test Node service. Check your network and try again.
+注册并启用测试节点|Register & Enable Test Node
+注册测试节点账号|Register Test Node Account
+流量配额已耗尽，当前无法启用测试节点。|Traffic quota exhausted. Test Node cannot be enabled right now.
+测试节点|Test Node
+测试节点 · {0}|Test Node · {0}
+测试节点当前不可用，已自动切换回您原有的代理设置。|Test Node is currently unavailable. Restored your previous proxy settings.
+测试节点当前不可用，请稍后重试。|Test Node is currently unavailable. Please try again later.
+测试节点提示|Test Node Notice
+测试节点服务暂时不可用，请稍后重试。|Test Node service is temporarily unavailable. Please try again later.
+测试节点流量配额已耗尽，已自动切换回您原有的代理设置。|Test Node traffic quota is exhausted. Restored your previous proxy settings.
+测试节点账号已到期，已自动切换回您原有的代理设置。|Test Node account has expired. Restored your previous proxy settings.
+测试节点账号已被停用，已自动切换回您原有的代理设置。|Test Node account has been disabled. Restored your previous proxy settings.
+测试节点账号验证、配额查询与中转连接|Test Node account verification, quota queries, and relay connection
+登录已过期|Sign-in expired
+登录已过期（当前仍可用）|Sign-in expired (still active)
+登录并启用测试节点|Sign In & Enable Test Node
+登录测试节点账号|Sign In to Test Node Account
+登录状态已过期，请重新登录。|Sign-in expired. Please sign in again.
+确定|Confirm
+经注册页同意后，采集脱敏后的上传连接统计数据。|Collects anonymized upload connection statistics after consent on registration.
+自动管理测试节点代理配置，不影响用户自有代理列表。|Automatically manages the Test Node proxy profile without affecting your own proxy list.
+该插件已内置，无需重复导入。|This plugin is already built in and does not need to be imported.
+请先在测试节点页面登录或注册账号|Please sign in or register on the Test Node page first
+请先暂停备份，再切换测试节点。|Pause the backup before switching Test Node.
+请在测试节点页面管理启停状态。|Please manage Test Node on the Test Node page.
+账号已到期，当前无法启用测试节点。|Account expired. Test Node cannot be enabled right now.
+账号已被停用，当前无法启用测试节点。|Account disabled. Test Node cannot be enabled right now.
+退出测试节点账号？|Sign out of Test Node account?
+通过系统安全存储持久化测试节点登录会话。|Stores the Test Node sign-in session in system secure storage.

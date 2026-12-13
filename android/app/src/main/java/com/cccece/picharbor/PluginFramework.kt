@@ -615,13 +615,13 @@ object ModuleManifestParser {
             if (rawHash.isEmpty() || !SHA256_HEX_REGEX.matches(rawHash)) {
                 throw ModuleFrameworkException(
                     ModuleErrorCodes.MANIFEST_INVALID,
-                    "隐藏插件缺少有效的解锁码 SHA-256 哈希。"
+                    "插件配置无效。"
                 )
             }
         } else if (rawHash.isNotEmpty() && !SHA256_HEX_REGEX.matches(rawHash)) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.MANIFEST_INVALID,
-                "插件解锁码 SHA-256 哈希格式无效。"
+                "插件配置无效。"
             )
         }
     }
@@ -648,19 +648,19 @@ object ModuleManifestParser {
         if (manifest.execution.kind == ModuleExecutionLayers.NATIVE_PROCESS || ModuleExecutionLayers.NATIVE_PROCESS in layers) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.UNSUPPORTED_EXECUTION_LAYER,
-                "移动端不支持原生进程层插件，无法安装。"
+                "当前设备不支持此插件，无法安装。"
             )
         }
         if (manifest.execution.kind == ModuleExecutionLayers.JS_SANDBOX || ModuleExecutionLayers.JS_SANDBOX in layers) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.UNSUPPORTED_EXECUTION_LAYER,
-                "移动端本轮暂不支持 JS 沙箱层插件，无法安装。"
+                "当前设备不支持此插件，无法安装。"
             )
         }
         if (manifest.execution.kind !in ModuleExecutionLayers.SUPPORTED_MOBILE) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.UNSUPPORTED_EXECUTION_LAYER,
-                "移动端仅支持声明式与服务器遥控层插件。"
+                "当前设备不支持此插件，无法安装。"
             )
         }
     }
@@ -826,7 +826,7 @@ class ModuleSignatureVerifier(
         if (manifest.trustTier != ModuleTrustTiers.OFFICIAL) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.THIRD_PARTY_NOT_SUPPORTED,
-                "当前仅允许安装通过官方副署验证的插件包。"
+                "仅支持安装官方签名的插件包。"
             )
         }
 
@@ -834,14 +834,14 @@ class ModuleSignatureVerifier(
         if (!sigFile.exists() || !sigFile.isFile) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_MISSING,
-                "插件包缺少官方副署文件 signature.json，已拒绝安装。"
+                "插件包缺少签名文件，无法安装。"
             )
         }
 
         val envelope = runCatching { JSONObject(sigFile.readText(Charsets.UTF_8)) }.getOrElse {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_FORMAT,
-                "签名文件 signature.json 格式无效，已拒绝安装。",
+                "插件签名文件无效，无法安装。",
                 it
             )
         }
@@ -852,33 +852,33 @@ class ModuleSignatureVerifier(
         if (keyId.isBlank() || payloadB64.isBlank() || sigB64.isBlank()) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_FORMAT,
-                "签名信封缺少 key_id、payload 或 signature 字段。"
+                "插件签名信息不完整，无法安装。"
             )
         }
 
         val trustedKey = keyRing.getKey(keyId)
             ?: throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_KEY,
-                "签名密钥未受官方信任，已拒绝安装。"
+                "插件签名不受信任，无法安装。"
             )
         if (trustedKey.trustTier != ModuleTrustTiers.OFFICIAL) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.THIRD_PARTY_NOT_SUPPORTED,
-                "签名密钥无权签发官方插件，已拒绝安装。"
+                "插件签名不受信任，无法安装。"
             )
         }
 
         val rawPayload = runCatching { Base64.getDecoder().decode(payloadB64) }.getOrElse {
-            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "签名载荷 Base64 解码失败。", it)
+            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "插件签名格式无效。", it)
         }
         val rawSig = runCatching { Base64.getDecoder().decode(sigB64) }.getOrElse {
-            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "签名数据 Base64 解码失败。", it)
+            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "插件签名格式无效。", it)
         }
 
         if (rawPayload.isEmpty() || rawPayload.size > PluginFrameworkConstants.MAX_SIGNATURE_PAYLOAD_BYTES || !isStrictDerEcdsaSignature(rawSig)) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_FORMAT,
-                "签名不符合严格的 DER ECDSA/SHA-256 格式规范。"
+                "插件签名格式无效。"
             )
         }
 
@@ -892,12 +892,12 @@ class ModuleSignatureVerifier(
         if (!verified) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_INVALID,
-                "官方 ECDSA 副署验签失败，插件包可能已被篡改。"
+                "插件签名验证失败，文件可能已损坏。"
             )
         }
 
         val payloadJson = runCatching { JSONObject(String(rawPayload, Charsets.UTF_8)) }.getOrElse {
-            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "已签名的载荷不是合法 JSON。", it)
+            throw ModuleFrameworkException(ModuleErrorCodes.SIGNATURE_FORMAT, "插件签名格式无效。", it)
         }
 
         if (payloadJson.optInt("schema", -1) != 1 ||
@@ -909,14 +909,14 @@ class ModuleSignatureVerifier(
         ) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.SIGNATURE_PAYLOAD_MISMATCH,
-                "签名载荷元数据与插件清单不一致，已拒绝安装。"
+                "插件签名与插件信息不匹配，无法安装。"
             )
         }
 
         val filesObj = payloadJson.optJSONObject("files")
             ?: throw ModuleFrameworkException(
                 ModuleErrorCodes.PACKAGE_INTEGRITY_FAILED,
-                "签名载荷缺少文件哈希清单。"
+                "插件包完整性校验失败，无法安装。"
             )
         val signedHashes = mutableMapOf<String, String>()
         val fileKeys = filesObj.keys()
@@ -928,7 +928,7 @@ class ModuleSignatureVerifier(
         if (signedHashes.isEmpty() || PluginFrameworkConstants.MANIFEST_FILE_NAME !in signedHashes) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.PACKAGE_INTEGRITY_FAILED,
-                "签名文件哈希清单必须覆盖 module.json 及全部包内文件。"
+                "插件包完整性校验失败，无法安装。"
             )
         }
 
@@ -936,7 +936,7 @@ class ModuleSignatureVerifier(
         if (actualHashes.size != signedHashes.size) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.PACKAGE_INTEGRITY_FAILED,
-                "插件包文件数量与签名清单不匹配，存在缺失或未签名文件。"
+                "插件包完整性校验失败，无法安装。"
             )
         }
 
@@ -945,7 +945,7 @@ class ModuleSignatureVerifier(
             if (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true)) {
                 throw ModuleFrameworkException(
                     ModuleErrorCodes.PACKAGE_INTEGRITY_FAILED,
-                    "插件包文件完整性校验失败，文件内容已被篡改。"
+                    "插件包完整性校验失败，无法安装。"
                 )
             }
         }
@@ -1563,7 +1563,7 @@ class PluginRegistryManager(
         if (!PluginUnlockCode.isValidFormat(rawCode)) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.UNLOCK_CODE_INVALID_FORMAT,
-                "请输入 8 位字母数字兑换码（含 4–6 位数字）。"
+                "兑换码无效"
             )
         }
         val codeHash = PluginUnlockCode.sha256Hex(rawCode)
@@ -1574,7 +1574,7 @@ class PluginRegistryManager(
         val firstMatch = matches.firstOrNull()
             ?: throw ModuleFrameworkException(
                 ModuleErrorCodes.UNLOCK_CODE_MISMATCH,
-                "兑换码无效，请检查后重试。"
+                "兑换码无效"
             )
         matches.forEach { hiddenStateStore.markUnlocked(it.id) }
         reloadLocked()
@@ -1605,7 +1605,7 @@ class PluginRegistryManager(
             if (manifest.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID) {
                 throw ModuleFrameworkException(
                     ModuleErrorCodes.MODULE_ALREADY_INSTALLED,
-                    "官方节点插件已预注册，不能通过导入包覆盖。"
+                    "该插件已内置，无需重复导入。"
                 )
             }
             val records = loadRegistryRecords()
@@ -1685,7 +1685,7 @@ class PluginRegistryManager(
         if (pluginId == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID) {
             throw ModuleFrameworkException(
                 ModuleErrorCodes.MANIFEST_INVALID,
-                "官方节点启停由官方节点控制器管理。"
+                "请在测试节点页面管理启停状态。"
             )
         }
         val records = loadRegistryRecords().toMutableList()
@@ -1731,7 +1731,7 @@ class PluginRegistryManager(
 
     suspend fun uninstallPlugin(pluginId: String) = gate.withLock {
         if (pluginId == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID) {
-            throw ModuleFrameworkException(ModuleErrorCodes.MANIFEST_INVALID, "官方预注册插件不支持卸载。")
+            throw ModuleFrameworkException(ModuleErrorCodes.MANIFEST_INVALID, "内置插件不支持卸载。")
         }
         val records = loadRegistryRecords().toMutableList()
         val removed = records.removeAll { it.id == pluginId }
@@ -1854,10 +1854,10 @@ class PluginRegistryManager(
         fun officialNodeManifest(): ModuleManifest = ModuleManifest(
             schemaVersion = PluginFrameworkConstants.MANIFEST_SCHEMA_VERSION,
             id = PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID,
-            name = "官方节点",
-            nameKey = "官方节点",
-            description = "PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。",
-            descriptionKey = "PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。",
+            name = "测试节点",
+            nameKey = "测试节点",
+            description = "提供开箱即用的测试中转节点，登录后可直接用于备份连接。",
+            descriptionKey = "提供开箱即用的测试中转节点，登录后可直接用于备份连接。",
             version = PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_VERSION,
             author = "PicHarbor Official",
             trustTier = ModuleTrustTiers.OFFICIAL,
@@ -1875,7 +1875,7 @@ class PluginRegistryManager(
             networkEgress = ModuleNetworkEgressDeclaration(
                 protocols = listOf("https", "socks5"),
                 allowedHosts = emptyList(),
-                reasonKey = "官方节点账号验证、配额查询、托管节点下发与代理出口连接"
+                reasonKey = "测试节点账号验证、配额查询与中转连接"
             ),
             contributions = ModuleContributions(),
             // 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
@@ -1888,22 +1888,22 @@ class PluginRegistryManager(
             PluginInternalPrivilege(
                 id = "host.proxy.managed_profile",
                 title = "受管代理配置通道",
-                description = "自动写入并切换隐藏的官方托管代理配置，不影响用户自有代理列表。"
+                description = "自动管理测试节点代理配置，不影响用户自有代理列表。"
             ),
             PluginInternalPrivilege(
                 id = "host.credentials.secure_token",
                 title = "宿主安全令牌存储",
-                description = "通过系统安全存储（Keystore / 钥匙串）持久化官方节点登录会话令牌。"
+                description = "通过系统安全存储持久化测试节点登录会话。"
             ),
             PluginInternalPrivilege(
                 id = "host.login_webview.proxy_route",
                 title = "登录网页代理路由",
-                description = "在 Google 账号网页登录时自动将流量路由至已激活的官方节点。"
+                description = "在 Google 账号网页登录时自动通过测试节点连接。"
             ),
             PluginInternalPrivilege(
                 id = "host.telemetry.anonymized_upload",
                 title = "匿名上传连接遥测",
-                description = "经注册页明示同意后，采集本地哈希脱敏后的上传连接统计数据。"
+                description = "经注册页同意后，采集脱敏后的上传连接统计数据。"
             )
         )
 

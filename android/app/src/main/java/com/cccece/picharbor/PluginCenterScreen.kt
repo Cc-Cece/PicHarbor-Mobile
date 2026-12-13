@@ -76,7 +76,7 @@ fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
             }
         }
     ) {
-        ProductSection(footer = "仅支持本地导入经官方 ECDSA 副署验证的 .zip 插件包。移动端支持声明式与服务器遥控层插件，原生进程层与 JS 沙箱层将被拒绝安装。") {
+        ProductSection(footer = "支持导入官方签名的 .zip 插件包。") {
             ProductAction(
                 label = "导入插件包 (.zip)",
                 icon = Icons.Outlined.FileOpen,
@@ -125,7 +125,7 @@ fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
                         onToggle = { nextChecked ->
                             if (plugin.isOfficialNode) {
                                 if (!officialState.isLoggedIn) {
-                                    vm.say("请先在官方节点详情页登录或注册账号")
+                                    vm.say("请先在测试节点页面登录或注册账号")
                                     vm.showPlugin(plugin.id)
                                 } else {
                                     vm.proxyAction { vm.graph.officialNode.setOfficialNodeEnabled(nextChecked) }
@@ -284,15 +284,6 @@ private fun PluginImportConfirmationDialog(
                 LText("版本：${manifest.version}", style = MaterialTheme.typography.bodySmall)
                 LText("作者：${manifest.author}", style = MaterialTheme.typography.bodySmall)
                 LText("来源：${translator(ModuleTrustTiers.label(manifest.trustTier))}", style = MaterialTheme.typography.bodySmall)
-                LText("执行方式：${translator(ModuleExecutionLayers.label(manifest.execution.kind))}", style = MaterialTheme.typography.bodySmall)
-
-                if (manifest.execution.kind == ModuleExecutionLayers.REMOTE_SERVER) {
-                    LText(
-                        "提示：服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 LText("能力权限", style = MaterialTheme.typography.titleSmall)
@@ -302,13 +293,6 @@ private fun PluginImportConfirmationDialog(
                     manifest.capabilities.forEach { cap ->
                         LText("• ${translator(ModuleCapabilities.title(cap))}", localize = false, style = MaterialTheme.typography.bodyMedium)
                     }
-                }
-                if (manifest.trustTier == ModuleTrustTiers.OFFICIAL) {
-                    LText(
-                        "官方插件，可使用内部接口",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         },
@@ -387,14 +371,6 @@ fun PluginDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 enabled = !vm.busy && plugin.state != ModuleLifecycleState.DISABLED
             ) { nextEnabled ->
                 vm.setPluginEnabled(plugin.id, nextEnabled)
-            }
-            if (plugin.manifest.execution.kind == ModuleExecutionLayers.REMOTE_SERVER) {
-                LText(
-                    "服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
             }
         }
 
@@ -489,13 +465,9 @@ fun PluginAboutScreen(vm: HarborViewModel) {
             ProductValue("版本", manifest.version, localized = false)
             ProductValue("作者", manifest.author, localized = false)
             ProductValue("来源", ModuleTrustTiers.label(manifest.trustTier))
-            ProductValue("执行方式", ModuleExecutionLayers.label(manifest.execution.kind))
         }
 
-        ProductSection(
-            title = "能力权限",
-            footer = if (plugin.isOfficial) "官方插件，可使用内部接口" else ""
-        ) {
+        ProductSection(title = "能力权限") {
             if (manifest.capabilities.isEmpty()) {
                 LText(
                     "未申请权限",
@@ -717,7 +689,7 @@ private fun PluginUnlockDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { LText("解锁隐藏插件") },
+        title = { LText("输入兑换码") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -735,11 +707,6 @@ private fun PluginUnlockDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                LText(
-                    "8 位字母数字（含 4–6 位数字），不区分大小写",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (errorMessage.isNotEmpty()) {
                     LText(
                         errorMessage,
@@ -754,12 +721,12 @@ private fun PluginUnlockDialog(
                 enabled = !busy && PluginUnlockCode.normalize(codeInput).isNotEmpty(),
                 onClick = {
                     if (!PluginUnlockCode.isValidFormat(codeInput)) {
-                        errorMessage = "请输入 8 位字母数字兑换码（含 4–6 位数字）。"
+                        errorMessage = "兑换码无效"
                     } else {
                         onSubmit(codeInput) { err -> errorMessage = err }
                     }
                 }
-            ) { LText("解锁") }
+            ) { LText("确定") }
         },
         dismissButton = {
             TextButton(enabled = !busy, onClick = onDismiss) { LText("取消") }

@@ -207,7 +207,7 @@ fun ProxyProfilesScreen(vm:HarborViewModel,data:HarborUiData) {
         val officialProfile=vm.graph.proxy.officialManagedProfile()
         if(managedActive&&officialProfile!=null) {
             ProductSection {
-                SettingsRow(officialProfile.getString("name"),"当前正在使用官方节点，切换到下方自有配置将停用官方节点。",icon=Icons.Outlined.VerifiedUser,onClick={vm.showPlugin(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)})
+                SettingsRow(officialProfile.getString("name"),"当前正在使用测试节点，切换到下方自有配置将停用测试节点。",icon=Icons.Outlined.VerifiedUser,onClick={vm.showPlugin(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)})
             }
         }
         ProductSection("已保存的配置", "支持 Clash Meta 配置，最多保存 20 份，每份最多 64 个节点。") {

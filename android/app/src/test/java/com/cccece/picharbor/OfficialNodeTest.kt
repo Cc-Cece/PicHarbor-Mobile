@@ -180,7 +180,7 @@ class OfficialNodeTest {
         val fallback = OfficialNodeUsage.fromJson(usageJson(quota = 0L, remaining = -1L, expiryTime = 0L, region = "新加坡", nodeDisplayName = ""))
         assertTrue(fallback.isUnlimitedQuota)
         assertTrue(fallback.isNeverExpires)
-        assertEquals("内置节点 · 新加坡", fallback.resolvedDisplayName)
+        assertEquals("测试节点 · 新加坡", fallback.resolvedDisplayName)
     }
 
     @Test fun telemetryRedactsRawFilenameAndAccountAndBoundsQueue() {

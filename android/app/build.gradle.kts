@@ -29,6 +29,8 @@ android {
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/proxy/assets"))
     sourceSets["main"].java.setSrcDirs(listOf("src/main/java/com"))
     sourceSets["test"].java.setSrcDirs(listOf("src/test/java/com"))
+    val debugKeystorePath = System.getenv("PICHARBOR_DEBUG_KEYSTORE")?.takeIf { it.isNotBlank() }
+    val debugKeystorePassword = System.getenv("PICHARBOR_DEBUG_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
     signingConfigs {
         create("production") {
             System.getenv("PICHARBOR_KEYSTORE")?.let { storeFile = file(it) }
@@ -36,10 +38,24 @@ android {
             keyAlias = "picharbor"
             keyPassword = System.getenv("PICHARBOR_KEY_PASSWORD")
         }
+        if (debugKeystorePath != null && debugKeystorePassword != null) {
+            create("fixedDebug") {
+                storeFile = file(debugKeystorePath)
+                storeType = "PKCS12"
+                storePassword = debugKeystorePassword
+                keyAlias = "picharbor-debug"
+                keyPassword = debugKeystorePassword
+            }
+        }
     }
     testBuildType = providers.gradleProperty("deviceTestBuildType").getOrElse("debug")
     buildTypes {
-        getByName("debug") { applicationIdSuffix = ".debug" }
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            if (debugKeystorePath != null && debugKeystorePassword != null) {
+                signingConfig = signingConfigs.getByName("fixedDebug")
+            }
+        }
         release {
             signingConfig = signingConfigs.getByName("production")
             isMinifyEnabled = true

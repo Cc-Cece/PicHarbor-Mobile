@@ -60,14 +60,14 @@ fun OfficialNodeScreen(
             (state.usage?.unavailableReason() == null && (!state.needsReauth || state.isBoundProfileUsable))
     )
 
-    ProductPage("官方节点", vm) {
+    ProductPage("测试节点", vm) {
         if (!state.isLoggedIn) {
             ProductSection {
                 Box(Modifier.padding(vertical = 8.dp)) {
                     ProductSegments(mode, listOf("register" to "注册", "login" to "登录")) { mode = it }
                 }
             }
-            ProductSection(if (mode == "register") "注册官方节点账号" else "登录官方节点账号") {
+            ProductSection(if (mode == "register") "注册测试节点账号" else "登录测试节点账号") {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
@@ -114,7 +114,7 @@ fun OfficialNodeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         LText(
-                            "为优化备份连接稳定性，使用官方节点将采集以下非敏感统计数据：",
+                            "为优化备份连接稳定性，使用测试节点将采集以下非敏感统计数据：",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -134,7 +134,7 @@ fun OfficialNodeScreen(
                 }
             }
 
-            ProductSection(footer = "官方节点配置由应用自动托管，不展示底层节点地址、凭据或原始配置内容，且不影响您自有的代理配置。") {
+            ProductSection(footer = "启用测试节点不会影响您自有的代理配置。") {
                 if (state.busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -160,7 +160,7 @@ fun OfficialNodeScreen(
                     enabled = !state.busy && (mode == "login" || consentAgreed),
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
                 ) {
-                    LText(if (mode == "register") "注册并启用官方节点" else "登录并启用官方节点")
+                    LText(if (mode == "register") "注册并启用测试节点" else "登录并启用测试节点")
                 }
                 if (state.errorMessage.isNotEmpty()) {
                     LText(
@@ -175,7 +175,7 @@ fun OfficialNodeScreen(
             if (state.needsReauth) {
                 ProductSection("需要重新验证") {
                     LText(
-                        "登录令牌已失效，请重新登录以继续同步配额与配置。",
+                        "登录状态已过期，请重新登录。",
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -220,8 +220,8 @@ fun OfficialNodeScreen(
                 ProductValue("当前节点", state.displayName, localized = false)
                 ProductValue("账号", state.username, localized = false)
                 val statusLabel = when {
-                    state.needsReauth && state.isBoundProfileUsable -> "令牌已失效（本地节点可用）"
-                    state.needsReauth -> "令牌已失效"
+                    state.needsReauth && state.isBoundProfileUsable -> "登录已过期（当前仍可用）"
+                    state.needsReauth -> "登录已过期"
                     state.usage == null -> "待刷新"
                     else -> when (state.usage?.unavailableReason()) {
                         null -> "正常"
@@ -232,12 +232,12 @@ fun OfficialNodeScreen(
                     }
                 }
                 ProductValue("账号状态", statusLabel)
-                ToggleRow("启用官方节点", "", isOfficialNodeActive, enabled = canToggle) { enabled ->
+                ToggleRow("启用测试节点", "", isOfficialNodeActive, enabled = canToggle) { enabled ->
                     vm.proxyAction { officialNode.setOfficialNodeEnabled(enabled) }
                 }
                 if (backupRunning) {
                     LText(
-                        "请先暂停备份，再切换官方节点。",
+                        "请先暂停备份，再切换测试节点。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -245,7 +245,7 @@ fun OfficialNodeScreen(
                 }
             }
 
-            ProductSection("配额与有效期", footer = "切换到自有代理配置时，官方节点会自动停用但保留登录状态；随时可在此重新启用。") {
+            ProductSection("配额与有效期", footer = "切换到自有代理配置时，测试节点会自动停用，随时可在此重新启用。") {
                 val usage = state.usage
                 if (usage != null) {
                     if (usage.isUnlimitedQuota) {
@@ -295,7 +295,7 @@ fun OfficialNodeScreen(
     if (state.fallbackAlert.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { officialNode.clearFallbackAlert() },
-            title = { LText("官方节点提示") },
+            title = { LText("测试节点提示") },
             text = { LText(state.fallbackAlert) },
             confirmButton = {
                 TextButton(onClick = { officialNode.clearFallbackAlert() }) { LText("好") }
@@ -306,8 +306,8 @@ fun OfficialNodeScreen(
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { LText("退出官方节点账号？") },
-            text = { LText("仅注销当前设备令牌，并恢复您原有的代理设置。") },
+            title = { LText("退出测试节点账号？") },
+            text = { LText("将退出当前账号，并恢复您原有的代理设置。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLogout = false

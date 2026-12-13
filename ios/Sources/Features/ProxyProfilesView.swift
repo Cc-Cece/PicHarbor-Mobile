@@ -33,7 +33,7 @@ struct ProxyProfilesView: View {
                     NavigationLink { PluginDetailView(pluginID: PluginFrameworkConstants.officialNodePluginID) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(official.name, systemImage: "bolt.shield.fill")
-                            Text(L10n.text("当前正在使用官方节点，切换到下方自有配置将停用官方节点。"))
+                            Text(L10n.text("当前正在使用测试节点，切换到下方自有配置将停用测试节点。"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

@@ -33,7 +33,7 @@ struct PluginCenterView: View {
                 }
                 .accessibilityIdentifier("plugins.import")
             } footer: {
-                Text(L10n.text("仅支持本地导入经官方 ECDSA 副署验证的 .zip 插件包。移动端支持声明式与服务器遥控层插件，原生进程层与 JS 沙箱层将被拒绝安装。"))
+                Text(L10n.text("支持导入官方签名的 .zip 插件包。"))
             }
 
             if !statusMessage.isEmpty {
@@ -126,7 +126,7 @@ struct PluginCenterView: View {
         .sheet(isPresented: $showingUnlockSheet) {
             PluginUnlockSheet { unlocked in
                 let name = unlocked.manifest.resolveText(key: unlocked.manifest.nameKey, fallback: unlocked.manifest.name)
-                statusMessage = L10n.text("已解锁：{0}", [name])
+                statusMessage = L10n.text("已添加：{0}", [name])
             }
         }
         .alert(L10n.text("插件操作未完成"), isPresented: Binding(
@@ -188,7 +188,7 @@ struct PluginCenterView: View {
                 set: { nextValue in
                     if plugin.isOfficialNode {
                         if !officialNode.isLoggedIn {
-                            statusMessage = L10n.text("请先在官方节点详情页登录或注册账号")
+                            statusMessage = L10n.text("请先在测试节点页面登录或注册账号")
                             navigateToOfficialNode = true
                         } else {
                             Task { await officialNode.setOfficialNodeEnabled(nextValue) }
@@ -232,18 +232,9 @@ struct PluginImportConfirmationSheet: View {
                     LabeledContent(L10n.text("版本"), value: manifest.version)
                     LabeledContent(L10n.text("作者"), value: manifest.author)
                     LabeledContent(L10n.text("来源"), value: ModuleTrustTiers.label(manifest.trustTier))
-                    LabeledContent(L10n.text("执行方式"), value: ModuleExecutionLayers.label(manifest.execution.kind))
                 }
 
-                if manifest.execution.kind == ModuleExecutionLayers.remoteServer {
-                    Section {
-                        Text(L10n.text("提示：服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。"))
-                            .font(.footnote)
-                            .foregroundStyle(.blue)
-                    }
-                }
-
-                Section {
+                Section(L10n.text("能力权限")) {
                     if manifest.declaredCapabilities.isEmpty {
                         Text(L10n.text("未申请权限"))
                             .font(.footnote)
@@ -252,12 +243,6 @@ struct PluginImportConfirmationSheet: View {
                         ForEach(manifest.declaredCapabilities, id: \.self) { cap in
                             Text(ModuleCapabilities.title(cap))
                         }
-                    }
-                } header: {
-                    Text(L10n.text("能力权限"))
-                } footer: {
-                    if manifest.trustTier == ModuleTrustTiers.official {
-                        Text(L10n.text("官方插件，可使用内部接口"))
                     }
                 }
             }
@@ -383,11 +368,6 @@ struct PluginDetailView: View {
                     }
                 ))
                 .disabled(plugin.state == .disabled)
-                if plugin.manifest.execution.kind == ModuleExecutionLayers.remoteServer {
-                    Text(L10n.text("服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
 
             if !statusToast.isEmpty {
@@ -469,10 +449,9 @@ struct PluginAboutView: View {
                 LabeledContent(L10n.text("版本"), value: manifest.version)
                 LabeledContent(L10n.text("作者"), value: manifest.author)
                 LabeledContent(L10n.text("来源"), value: ModuleTrustTiers.label(manifest.trustTier))
-                LabeledContent(L10n.text("执行方式"), value: ModuleExecutionLayers.label(manifest.execution.kind))
             }
 
-            Section {
+            Section(L10n.text("能力权限")) {
                 if manifest.declaredCapabilities.isEmpty {
                     Text(L10n.text("未申请权限"))
                         .foregroundStyle(.secondary)
@@ -480,12 +459,6 @@ struct PluginAboutView: View {
                     ForEach(manifest.declaredCapabilities, id: \.self) { cap in
                         Text(ModuleCapabilities.title(cap))
                     }
-                }
-            } header: {
-                Text(L10n.text("能力权限"))
-            } footer: {
-                if activePlugin.isOfficial {
-                    Text(L10n.text("官方插件，可使用内部接口"))
                 }
             }
 
@@ -697,8 +670,6 @@ private struct PluginUnlockSheet: View {
                                 errorMessage = ""
                             }
                         }
-                } footer: {
-                    Text(L10n.text("8 位字母数字（含 4–6 位数字），不区分大小写"))
                 }
 
                 if !errorMessage.isEmpty {
@@ -709,14 +680,14 @@ private struct PluginUnlockSheet: View {
                     }
                 }
             }
-            .navigationTitle(L10n.text("解锁隐藏插件"))
+            .navigationTitle(L10n.text("输入兑换码"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.text("取消")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("解锁")) { submit() }
+                    Button(L10n.text("确定")) { submit() }
                         .disabled(normalizedCode.isEmpty)
                         .accessibilityIdentifier("plugins.unlock.submit")
                 }
@@ -726,7 +697,7 @@ private struct PluginUnlockSheet: View {
 
     private func submit() {
         guard PluginUnlockCode.isValidFormat(codeInput) else {
-            errorMessage = L10n.text("请输入 8 位字母数字兑换码（含 4–6 位数字）。")
+            errorMessage = L10n.text("兑换码无效")
             return
         }
         do {
@@ -736,7 +707,7 @@ private struct PluginUnlockSheet: View {
         } catch let error as ModuleFrameworkError {
             errorMessage = error.message
         } catch {
-            errorMessage = L10n.text("兑换码无效，请检查后重试。")
+            errorMessage = L10n.text("兑换码无效")
         }
     }
 }

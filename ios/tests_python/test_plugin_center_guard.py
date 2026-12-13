@@ -80,13 +80,19 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
             'L10n.text("版本")',
             'L10n.text("作者")',
             'L10n.text("来源")',
-            'L10n.text("执行方式")',
             'L10n.text("能力权限")',
             'ModuleCapabilities.title(cap)',
-            'L10n.text("官方插件，可使用内部接口")',
         ):
             self.assertIn(required_in_about, about_block)
-        for forbidden_in_about in ("插件 ID", "最低宿主 API", "签名密钥", "框架状态", "ModuleCapabilities.description("):
+        for forbidden_in_about in (
+            "插件 ID",
+            "最低宿主 API",
+            "签名密钥",
+            "框架状态",
+            "ModuleCapabilities.description(",
+            "执行方式",
+            "可使用内部接口",
+        ):
             self.assertNotIn(forbidden_in_about, about_block)
 
     def test_no_verbose_privilege_wording_remains_in_sources_or_localizations(self):
@@ -99,6 +105,11 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
             "能力与权限声明",
             "Official Plugin Internal Privileges",
             "internal host privileges",
+            "解锁隐藏插件",
+            "官方插件，可使用内部接口",
+            "不展示底层节点地址",
+            "本轮仅支持注册与状态管理",
+            "官方 ECDSA 副署",
         )
         scan_paths = (
             list((ROOT / "Sources").rglob("*.swift"))
@@ -150,8 +161,7 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
         ):
             self.assertIn(code, fw)
 
-        self.assertIn('L10n.text("移动端不支持原生进程层插件，无法安装。")', fw)
-        self.assertIn('L10n.text("移动端本轮暂不支持 JS 沙箱层插件，无法安装。")', fw)
+        self.assertIn('L10n.text("当前设备不支持此插件，无法安装。")', fw)
         self.assertIn("ModuleExecutionLayers.nativeProcess", fw)
         self.assertIn("ModuleExecutionLayers.jsSandbox", fw)
 
@@ -164,15 +174,14 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
         self.assertIn('L10n.text("能力权限")', view)
         import_block = view[view.index("struct PluginImportConfirmationSheet"):view.index("struct PluginDetailView")]
         self.assertIn("ModuleCapabilities.title(cap)", import_block)
-        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数"):
+        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数", "执行方式", "可使用内部接口"):
             self.assertNotIn(forbidden_in_import, import_block)
         self.assertIn("registry.confirmPendingImport(token:", view)
         self.assertIn("registry.cancelPendingImport()", view)
         self.assertIn(".fileImporter(isPresented: $importing, allowedContentTypes: [.zip]", view)
 
-        # Settings schema renderer & remote_server boundary disclosure
+        # Settings schema renderer
         self.assertIn("PluginSchemaSettingsSection(", view)
-        self.assertIn('L10n.text("服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。")', view)
 
     def test_trilingual_localization_and_xctest_coverage(self):
         en = self._read("Resources/en.lproj/Localizable.strings")
@@ -190,20 +199,19 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
             self.assertIn('"关于此插件" = ', content)
             self.assertIn('"官方插件" = ', content)
             self.assertIn('"第三方插件" = ', content)
-            self.assertIn('"执行方式" = ', content)
             self.assertIn('"能力权限" = ', content)
             self.assertIn('"未申请权限" = ', content)
-            self.assertIn('"官方插件，可使用内部接口" = ', content)
-            self.assertIn('"移动端不支持原生进程层插件，无法安装。" = ', content)
+            self.assertIn('"当前设备不支持此插件，无法安装。" = ', content)
             self.assertIn('"输入兑换码" = ', content)
-            self.assertIn('"解锁隐藏插件" = ', content)
             self.assertIn('"兑换码" = ', content)
-            self.assertIn('"解锁" = ', content)
+            self.assertIn('"兑换码无效" = ', content)
+            self.assertIn('"确定" = ', content)
             self.assertIn('"重新隐藏" = ', content)
             self.assertIn('"重新隐藏此插件？" = ', content)
             self.assertIn('"隐藏后需重新输入兑换码才能在插件中心显示。" = ', content)
             self.assertIn('"暂无已安装插件" = ', content)
-            self.assertIn('"已解锁：{0}" = ', content)
+            self.assertIn('"已添加：{0}" = ', content)
+            self.assertIn('"测试节点" = ', content)
 
         tests = self._read("Tests/PluginFrameworkTests.swift")
         for expected in (
