@@ -370,4 +370,35 @@ final class OfficialNodeTests: XCTestCase {
         XCTAssertFalse(manager.fallbackAlert.isEmpty)
         XCTAssertFalse(notices.isEmpty)
     }
+
+    func testGoogleLoginProxyStateResolutionCoversOfficialUserDirectFailureAndLowerOS() {
+        let official = GoogleLoginProxyState.resolve(enabled: true, officialManaged: true, supportsWebViewProxy: true, routePort: 24500, failed: false)
+        XCTAssertEqual(official, .proxiedOfficial(port: 24500))
+        XCTAssertEqual(official.port, 24500)
+        XCTAssertTrue(official.isProxied)
+        XCTAssertFalse(official.isWarning)
+
+        let user = GoogleLoginProxyState.resolve(enabled: true, officialManaged: false, supportsWebViewProxy: true, routePort: 24501, failed: false)
+        XCTAssertEqual(user, .proxiedUser(port: 24501))
+        XCTAssertEqual(user.port, 24501)
+        XCTAssertTrue(user.isProxied)
+
+        let disabled = GoogleLoginProxyState.resolve(enabled: false, officialManaged: false, supportsWebViewProxy: true, routePort: nil, failed: false)
+        XCTAssertEqual(disabled, .directDisabled)
+        XCTAssertNil(disabled.port)
+        XCTAssertFalse(disabled.isWarning)
+        XCTAssertFalse(disabled.bannerMessage.isEmpty)
+
+        let failed = GoogleLoginProxyState.resolve(enabled: true, officialManaged: true, supportsWebViewProxy: true, routePort: nil, failed: true)
+        XCTAssertEqual(failed, .directProxyFailed)
+        XCTAssertNil(failed.port)
+        XCTAssertTrue(failed.isWarning)
+        XCTAssertFalse(failed.bannerMessage.isEmpty)
+
+        let lowerOS = GoogleLoginProxyState.resolve(enabled: true, officialManaged: true, supportsWebViewProxy: false, routePort: 24500, failed: false)
+        XCTAssertEqual(lowerOS, .directUnsupported)
+        XCTAssertNil(lowerOS.port)
+        XCTAssertTrue(lowerOS.isWarning)
+        XCTAssertFalse(lowerOS.bannerMessage.isEmpty)
+    }
 }

@@ -85,14 +85,47 @@ class OfficialNodeAndroidGuardTests(unittest.TestCase):
             "usageParsingAndRegionDisplay",
             "telemetryRedactsRawFilenameAndAccountAndBoundsQueue",
             "configPullManagedProfileCoexistenceTokenExpiryAndQuotaExhaustionFallback",
+            "loginWebViewProxyRuleParsingAndStatusMessaging",
         ):
             self.assertIn(expected, tests)
+
+    def test_login_webview_applies_and_clears_proxy_override_with_direct_fallback_status(self):
+        gradle = self._read(ROOT / "app/build.gradle.kts")
+        lockfile = self._read(ROOT / "app/gradle.lockfile")
+        self.assertIn('implementation("androidx.webkit:webkit:1.12.1")', gradle)
+        self.assertIn("androidx.webkit:webkit:1.12.1=", lockfile)
+
+        proxy_mgr = self._read(SRC / "ProxyManager.kt")
+        self.assertIn("suspend fun resolveWebViewProxy():LoginProxyResolution", proxy_mgr)
+        self.assertIn("openConnection(java.net.Proxy.NO_PROXY)", proxy_mgr)
+
+        login = self._read(SRC / "LoginActivity.kt")
+        self.assertIn("graph.startup.await()", login)
+        self.assertIn("graph.proxy.resolveWebViewProxy()", login)
+        self.assertIn("WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)", login)
+        self.assertIn("ProxyController.getInstance().setProxyOverride(", login)
+        self.assertIn("ProxyController.getInstance().clearProxyOverride(", login)
+        self.assertIn("override fun finish()", login)
+        self.assertIn("clearProxyOverrideIfNeeded()", login)
+        # Ensure setProxyOverride precedes URL load and non-blocking direct statuses are explicit.
+        self.assertLess(
+            login.index("ProxyController.getInstance().setProxyOverride("),
+            login.index("web.loadUrl(LoginWebViewProxy.GOOGLE_LOGIN_URL)"),
+        )
+        for status_text in (
+            "当前登录已通过官方内置节点连接",
+            "当前登录已通过已启用的代理连接",
+            "当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。",
+            "代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。",
+            "当前系统 WebView 不支持应用内代理，已尝试直连 Google；若无法加载，请更新系统 WebView 或使用系统代理。",
+        ):
+            self.assertIn(status_text, login)
 
     def test_trilingual_localization_has_zero_missing_official_node_keys(self):
         en = json.loads((ROOT / "app/src/main/assets/localization/en.json").read_text(encoding="utf-8"))
         hk = json.loads((ROOT / "app/src/main/assets/localization/yue-Hant-HK.json").read_text(encoding="utf-8"))
         self.assertEqual(set(en.keys()), set(hk.keys()))
-        for path in (SRC / "OfficialNode.kt", SRC / "OfficialNodeScreen.kt", SRC / "ParityManagementScreens.kt", SRC / "ProxyManager.kt"):
+        for path in (SRC / "OfficialNode.kt", SRC / "OfficialNodeScreen.kt", SRC / "ParityManagementScreens.kt", SRC / "ProxyManager.kt", SRC / "LoginActivity.kt"):
             missing = [s for s in inv.strings(self._read(path)) if s not in en]
             self.assertEqual(missing, [], f"Missing translations in {path.name}")
 

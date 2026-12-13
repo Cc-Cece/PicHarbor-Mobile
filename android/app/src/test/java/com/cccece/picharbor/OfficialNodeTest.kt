@@ -366,4 +366,35 @@ class OfficialNodeTest {
         assertTrue(manager.state.value.fallbackAlert.isNotEmpty())
         assertTrue(notices.isNotEmpty())
     }
+
+    @Test
+    fun loginWebViewProxyRuleParsingAndStatusMessaging() {
+        val local = LoginWebViewProxy.parseRule("http://127.0.0.1:24500")
+        assertNotNull(local)
+        assertEquals("http://127.0.0.1:24500", local!!.proxyRule)
+        assertEquals("127.0.0.1", local.host)
+        assertEquals(24500, local.port)
+        assertNull(local.username)
+
+        val auth = LoginWebViewProxy.parseRule("http://alice:s%3Aecret@10.0.0.2:8080")
+        assertNotNull(auth)
+        assertEquals("http://10.0.0.2:8080", auth!!.proxyRule)
+        assertEquals("10.0.0.2", auth.host)
+        assertEquals(8080, auth.port)
+        assertEquals("alice", auth.username)
+        assertEquals("s:ecret", auth.password)
+
+        assertNull(LoginWebViewProxy.parseRule(""))
+        assertNull(LoginWebViewProxy.parseRule("ftp://127.0.0.1:21"))
+        assertNull(LoginWebViewProxy.parseRule("http://127.0.0.1"))
+
+        assertTrue(LoginWebViewProxy.isProxied(LoginWebViewProxy.Status.PROXIED_OFFICIAL))
+        assertTrue(LoginWebViewProxy.isProxied(LoginWebViewProxy.Status.PROXIED_USER))
+        assertTrue(LoginWebViewProxy.isWarning(LoginWebViewProxy.Status.DIRECT_PROXY_FAILED))
+        assertTrue(LoginWebViewProxy.isWarning(LoginWebViewProxy.Status.DIRECT_UNSUPPORTED))
+        assertFalse(LoginWebViewProxy.isWarning(LoginWebViewProxy.Status.DIRECT_DISABLED))
+        assertTrue(LoginWebViewProxy.bannerMessage(LoginWebViewProxy.Status.DIRECT_DISABLED).isNotEmpty())
+        assertTrue(LoginWebViewProxy.bannerMessage(LoginWebViewProxy.Status.DIRECT_PROXY_FAILED).isNotEmpty())
+        assertTrue(LoginWebViewProxy.bannerMessage(LoginWebViewProxy.Status.DIRECT_UNSUPPORTED).isNotEmpty())
+    }
 }

@@ -18,6 +18,12 @@ import javax.net.ssl.HttpsURLConnection
 
 data class ProxyHealth(val milliseconds:Long?=null,val healthy:Boolean=true,val coolingUntil:Long=0)
 
+sealed interface LoginProxyResolution {
+    data class Proxied(val proxyUrl:String,val officialManaged:Boolean):LoginProxyResolution
+    data object DirectNotEnabled:LoginProxyResolution
+    data class DirectUnavailable(val reasonCode:String):LoginProxyResolution
+}
+
 /** A controller node name is one URI path segment, not form data (where spaces become '+'). */
 internal fun proxyPathSegment(value:String):String=URLEncoder.encode(value,"UTF-8").replace("+","%20")
 
@@ -248,6 +254,20 @@ class ProxyManager(private val graph:AppGraph) {
         if(current!=name){controller("PUT","/proxies/${proxyPathSegment(group)}",JSONObject().put("name",name).toString());current=name}
         "http://127.0.0.1:$port"
     } }
+    suspend fun resolveWebViewProxy():LoginProxyResolution=withContext(Dispatchers.IO) {
+        initialized.await()
+        if(!graph.preferences.get().proxyEnabled)return@withContext LoginProxyResolution.DirectNotEnabled
+        val official=isOfficialManagedActive()
+        try {
+            val endpoint=url()
+            if(endpoint.isBlank())LoginProxyResolution.DirectNotEnabled
+            else LoginProxyResolution.Proxied(endpoint,official)
+        } catch(error:EngineFailure) {
+            LoginProxyResolution.DirectUnavailable(error.code)
+        } catch(_:Exception) {
+            LoginProxyResolution.DirectUnavailable("PROXY_UNAVAILABLE")
+        }
+    }
     private suspend fun startLocked(selected:JSONObject) {
         val key=selected.toString()
         if(signature==key&&process?.isAlive==true)return
@@ -275,7 +295,7 @@ class ProxyManager(private val graph:AppGraph) {
         stopLocked();throw EngineFailure("PROXY_RUNTIME_UNAVAILABLE")
     }
     private fun controller(method:String,path:String,body:String?=null):JSONObject {
-        val connection=URL("http://127.0.0.1:$control$path").openConnection() as HttpURLConnection
+        val connection=URL("http://127.0.0.1:$control$path").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
         connection.requestMethod=method;connection.connectTimeout=3000;connection.readTimeout=10000
         connection.setRequestProperty("Authorization","Bearer $secret")
         try {
