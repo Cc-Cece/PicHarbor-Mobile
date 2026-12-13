@@ -23,8 +23,14 @@ internal fun proxyPathSegment(value:String):String=URLEncoder.encode(value,"UTF-
 
 /** The same pinned Clash core as iOS, with an app-private loopback listener. */
 class ProxyManager(private val graph:AppGraph) {
+    companion object {
+        const val OFFICIAL_MANAGED_PROFILE_ID="picharbor.official.managed"
+        fun isOfficialManaged(profile:JSONObject?):Boolean =
+            profile!=null&&(profile.optBoolean("managed",false)||profile.optString("id")==OFFICIAL_MANAGED_PROFILE_ID)
+    }
     private val mutex=Mutex()
     private val initialized=CompletableDeferred<Unit>()
+    var onUserProfileActivated:((String)->Unit)?=null
     private var process:Process?=null
     private var signature=""
     private var port=0
@@ -48,9 +54,13 @@ class ProxyManager(private val graph:AppGraph) {
         val id=library.value.optString("active")
         return (0 until profiles().length()).map{profiles().getJSONObject(it)}.firstOrNull{it.getString("id")==id}
     }
+    fun activeProfileId():String?=library.value.optString("active").takeIf{it.isNotBlank()}
+    fun userProfiles():List<JSONObject> = (0 until profiles().length()).map{profiles().getJSONObject(it)}.filter{!isOfficialManaged(it)}
+    fun officialManagedProfile():JSONObject? = (0 until profiles().length()).map{profiles().getJSONObject(it)}.firstOrNull{isOfficialManaged(it)}
+    fun hasOfficialManagedProfile():Boolean = officialManagedProfile()!=null
+    fun isOfficialManagedActive():Boolean = activeProfileId()==OFFICIAL_MANAGED_PROFILE_ID&&hasOfficialManagedProfile()
     private fun save(value:JSONObject) { graph.credentials.saveProxyLibrary(value.toString());library.value=value }
-    suspend fun importText(text:String,name:String,url:String="",id:String?=null)=withContext(Dispatchers.IO) {
-        initialized.await()
+    private fun parseNodes(text:String):JSONArray {
         require(text.toByteArray().size<=4*1024*1024)
         val options=LoaderOptions().apply{codePointLimit=4*1024*1024;maxAliasesForCollections=20;nestingDepthLimit=30;isAllowDuplicateKeys=false}
         val parsed=Yaml(SafeConstructor(options)).load<Any>(text)
@@ -67,16 +77,26 @@ class ProxyManager(private val graph:AppGraph) {
             // Certificate verification cannot be disabled by an imported node.
             node.put("skip-cert-verify",false)
         }
+        return nodes
+    }
+    suspend fun importText(text:String,name:String,url:String="",id:String?=null)=withContext(Dispatchers.IO) {
+        initialized.await()
+        if(id==OFFICIAL_MANAGED_PROFILE_ID)throw EngineFailure("PROXY_UNAVAILABLE")
+        val nodes=parseNodes(text)
+        var activatedId=""
         mutex.withLock {
             val data=JSONObject(library.value.toString())
             val list=data.getJSONArray("profiles")
             val identifier=id?:UUID.randomUUID().toString()
             val old=(0 until list.length()).firstOrNull{list.getJSONObject(it).getString("id")==identifier}
             val profile=JSONObject().put("id",identifier).put("name",name.ifBlank{"代理配置"}).put("url",url).put("nodes",nodes).put("updated",System.currentTimeMillis())
-            if(old==null&&list.length()>=20)throw EngineFailure("PROXY_CONFIG_UNSUPPORTED")
+            val userCount=(0 until list.length()).count{!isOfficialManaged(list.getJSONObject(it))}
+            if(old==null&&userCount>=20)throw EngineFailure("PROXY_CONFIG_UNSUPPORTED")
             if(old==null)list.put(profile) else list.put(old,profile)
             data.put("active",identifier);save(data);stopLocked();health.value=emptyMap()
+            activatedId=identifier
         }
+        if(activatedId.isNotBlank())onUserProfileActivated?.invoke(activatedId)
     }
     suspend fun download(url:String,name:String,id:String?=null) {
         initialized.await()
@@ -116,13 +136,75 @@ class ProxyManager(private val graph:AppGraph) {
         }
         importText(text,name,url,id)
     }
-    suspend fun activate(id:String)=mutex.withLock { initialized.await();val value=JSONObject(library.value.toString()).put("active",id);save(value);stopLocked();health.value=emptyMap() }
+    suspend fun activate(id:String) {
+        if(id==OFFICIAL_MANAGED_PROFILE_ID)throw EngineFailure("PROXY_UNAVAILABLE")
+        mutex.withLock { initialized.await();val value=JSONObject(library.value.toString()).put("active",id);save(value);stopLocked();health.value=emptyMap() }
+        onUserProfileActivated?.invoke(id)
+    }
     suspend fun remove(id:String)=mutex.withLock {
         initialized.await()
+        if(id==OFFICIAL_MANAGED_PROFILE_ID)throw EngineFailure("PROXY_UNAVAILABLE")
         val value=JSONObject(library.value.toString());val list=value.getJSONArray("profiles")
         value.put("profiles",JSONArray((0 until list.length()).map{list.getJSONObject(it)}.filter{it.getString("id")!=id}))
         if(value.optString("active")==id)value.remove("active")
         save(value);stopLocked();health.value=emptyMap()
+    }
+    suspend fun upsertOfficialManagedProfile(yamlText:String,displayName:String,activate:Boolean)=withContext(Dispatchers.IO) {
+        initialized.await()
+        val parsedNodes=parseNodes(yamlText)
+        val safeLabel=displayName.trim().ifEmpty{"内置节点"}
+        val sanitizedNodes=JSONArray()
+        for(i in 0 until parsedNodes.length()) {
+            val node=JSONObject(parsedNodes.getJSONObject(i).toString())
+            node.put("name",if(parsedNodes.length()==1) safeLabel else "$safeLabel #${i+1}")
+            node.put("skip-cert-verify",false)
+            sanitizedNodes.put(node)
+        }
+        mutex.withLock {
+            val data=JSONObject(library.value.toString())
+            val list=data.getJSONArray("profiles")
+            val existingIndex=(0 until list.length()).firstOrNull{isOfficialManaged(list.getJSONObject(it))}
+            val profile=JSONObject()
+                .put("id",OFFICIAL_MANAGED_PROFILE_ID)
+                .put("name",safeLabel)
+                .put("url","")
+                .put("managed",true)
+                .put("nodes",sanitizedNodes)
+                .put("updated",System.currentTimeMillis())
+            if(existingIndex==null)list.put(profile) else list.put(existingIndex,profile)
+            if(activate)data.put("active",OFFICIAL_MANAGED_PROFILE_ID)
+            save(data);stopLocked();health.value=emptyMap()
+        }
+        if(activate)graph.preferences.boolean("proxyEnabled",true)
+    }
+    suspend fun activateOfficialManagedProfile() {
+        initialized.await()
+        mutex.withLock {
+            if(!hasOfficialManagedProfile())throw EngineFailure("PROXY_UNAVAILABLE")
+            val data=JSONObject(library.value.toString()).put("active",OFFICIAL_MANAGED_PROFILE_ID)
+            save(data);stopLocked();health.value=emptyMap()
+        }
+        graph.preferences.boolean("proxyEnabled",true)
+    }
+    suspend fun restoreUserProxy(activeProfileId:String?,enabled:Boolean,removeManaged:Boolean=false) {
+        initialized.await()
+        var targetEnabled=enabled
+        mutex.withLock {
+            val data=JSONObject(library.value.toString())
+            val list=data.getJSONArray("profiles")
+            val kept=if(removeManaged) JSONArray((0 until list.length()).map{list.getJSONObject(it)}.filter{!isOfficialManaged(it)}) else list
+            data.put("profiles",kept)
+            val candidate=activeProfileId?.takeIf{target->(0 until kept.length()).any{val p=kept.getJSONObject(it);p.getString("id")==target&&!isOfficialManaged(p)}}
+            if(candidate!=null) {
+                data.put("active",candidate)
+            } else {
+                data.remove("active")
+                val hasExplicitHttp=graph.preferences.get().proxyHost.isNotBlank()
+                if(!hasExplicitHttp)targetEnabled=false
+            }
+            save(data);stopLocked();health.value=emptyMap()
+        }
+        graph.preferences.boolean("proxyEnabled",targetEnabled)
     }
     suspend fun policy(key:String,value:String)=mutex.withLock {initialized.await();save(JSONObject(library.value.toString()).put(key,value));current=""}
     private fun freePort()=ServerSocket(0,0,InetAddress.getLoopbackAddress()).use{it.localPort}

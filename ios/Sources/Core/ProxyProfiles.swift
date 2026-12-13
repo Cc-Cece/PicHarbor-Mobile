@@ -1,6 +1,7 @@
 import Foundation
 
 struct ProxyProfile: Codable, Identifiable {
+    static let officialManagedID = "picharbor.official.managed"
     var id = UUID().uuidString
     var name: String
     var subscriptionURL: String?
@@ -13,6 +14,8 @@ struct ProxyProfile: Codable, Identifiable {
     var sourceNodes: Data?
     var issues: [ProxyNodeIssue]?
     var information: [String]?
+    var managed: Bool? = nil
+    var isOfficialManaged: Bool { managed == true || id == Self.officialManagedID }
     var nodeCount: Int { (try? JSONSerialization.jsonObject(with: nodes) as? [[String: Any]])?.count ?? 0 }
 }
 

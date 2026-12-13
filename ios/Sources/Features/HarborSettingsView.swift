@@ -21,6 +21,7 @@ struct HarborSettingsView: View {
                 NavigationLink { BackupScopeView() } label: { Label(L10n.text("备份范围"), systemImage: "rectangle.stack") }
                 NavigationLink { NetworkPreferencesView() } label: { Label(L10n.text("网络与后台"), systemImage: "wifi") }
                 NavigationLink { ProxyPreferencesView() } label: { Label(L10n.text("应用内代理"), systemImage: "network") }.accessibilityIdentifier("settings.proxy")
+                NavigationLink { OfficialNodeView() } label: { Label(L10n.text("官方节点"), systemImage: "bolt.shield") }.accessibilityIdentifier("settings.officialNode")
                 NavigationLink { ActivityArchiveSettingsView() } label: { Label(L10n.text("活动记录"), systemImage: "archivebox") }
                 NavigationLink { LiveLinkView() } label: { Label(L10n.text("传输到电脑"), systemImage: "desktopcomputer") }.accessibilityIdentifier("link.open")
             }

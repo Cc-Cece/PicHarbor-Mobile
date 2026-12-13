@@ -114,9 +114,15 @@ final class ProxyManager: ObservableObject {
     private let writeStore: (Data) throws -> Void
     private let testStart: ((String) -> Bool)?
     private let testStop: (() -> Void)?
+    private let testParse: ((String) -> String?)?
     private let defaults: UserDefaults
     private let testLatency: ((Int) async -> Int?)?
     private let selectRoute: ProxyRouteSelector
+    var onUserProfileActivated: (@MainActor (String) -> Void)?
+    var userProfiles: [ProxyProfile] { library.profiles.filter { !$0.isOfficialManaged } }
+    var officialManagedProfile: ProxyProfile? { library.profiles.first { $0.isOfficialManaged } }
+    var hasOfficialManagedProfile: Bool { officialManagedProfile != nil }
+    var isOfficialManagedActive: Bool { library.activeID == ProxyProfile.officialManagedID && hasOfficialManagedProfile }
     /// Shared-core proxy validation, installed by `HarborModel.boot()`.
     /// Called with the explicit proxy parameters plus the primary
     /// node's loopback port (the endpoint the traffic goes through) —
@@ -132,8 +138,9 @@ final class ProxyManager: ObservableObject {
     init(read: @escaping () throws -> Data? = ProxySecretStore.read,
          save: @escaping (Data) throws -> Void = ProxySecretStore.save,
          start: ((String) -> Bool)? = nil, stop: (() -> Void)? = nil, defaults: UserDefaults = .standard,
-         latency: ((Int) async -> Int?)? = nil, selection: ProxyRouteSelector? = nil) {
-        readStore = read; writeStore = save; testStart = start; testStop = stop
+         latency: ((Int) async -> Int?)? = nil, selection: ProxyRouteSelector? = nil,
+         parse: ((String) -> String?)? = nil) {
+        readStore = read; writeStore = save; testStart = start; testStop = stop; testParse = parse
         self.defaults = defaults
         testLatency = latency
         selectRoute = selection ?? Self.sharedDecision
@@ -231,17 +238,23 @@ final class ProxyManager: ObservableObject {
             throw error
         }
     }
+    private func parseProxyDocument(_ text: String) async throws -> [String: Any] {
+        if let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] { return json }
+        let json: String?
+        if let testParse {
+            json = testParse(text)
+        } else {
+            let path = home
+            json = await withCheckedContinuation { continuation in queue.async { continuation.resume(returning: ProxyCoreBridge.parse(text, home: path)) } }
+        }
+        guard let json, let parsed = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
+        return parsed
+    }
     func importText(_ text: String, profileID: String? = nil, name: String = "", subscriptionURL: String? = nil) async throws {
         guard !busy, !testing, text.utf8.count <= 4 * 1024 * 1024 else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
+        if profileID == ProxyProfile.officialManagedID { throw HarborError("PROXY_UNAVAILABLE") }
         busy = true; defer { busy = false }
-        let object: [String: Any]
-        if let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] { object = json }
-        else {
-            let path = home
-            let json: String? = await withCheckedContinuation { continuation in queue.async { continuation.resume(returning: ProxyCoreBridge.parse(text, home: path)) } }
-            guard let json, let parsed = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
-            object = parsed
-        }
+        let object = try await parseProxyDocument(text)
         guard (object["proxy-providers"] as? [String: Any] ?? [:]).isEmpty else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
         if (object["proxies"] as? [Any])?.isEmpty == true { throw HarborError("PROXY_EMPTY_SUBSCRIPTION") }
         let originalNodes = try ProxyConfiguration.nodes(object)
@@ -262,41 +275,44 @@ final class ProxyManager: ObservableObject {
             profile.lastResult = L10n.text("可用 {0} 个，暂不可用 {1} 个。未通过的节点已保留，可重新检查。", [String(nodes.count), String(issues.count)]) + "\n" + summary
         }
         if let subscriptionURL { profile.subscriptionURL = try ProxySubscription.url(subscriptionURL).absoluteString }
-        if let index = proposed.profiles.firstIndex(where: { $0.id == profile.id }) { proposed.profiles[index] = profile }
+        let activatedNew: Bool
+        if let index = proposed.profiles.firstIndex(where: { $0.id == profile.id }) { proposed.profiles[index] = profile; activatedNew = false }
         else {
-            guard proposed.profiles.count < 20 else { throw HarborError("PROXY_PROFILE_LIMIT") }
-            proposed.profiles.append(profile); proposed.activeID = profile.id
+            guard proposed.profiles.filter({ !$0.isOfficialManaged }).count < 20 else { throw HarborError("PROXY_PROFILE_LIMIT") }
+            proposed.profiles.append(profile); proposed.activeID = profile.id; activatedNew = true
         }
         try await commit(proposed, validating: nodes)
+        if activatedNew { onUserProfileActivated?(profile.id) }
         message = L10n.text("更新成功：{0}", [profile.lastResult])
     }
     func activateProfile(_ id: String) async throws {
-        guard !busy, !testing, let profile = library.profiles.first(where: { $0.id == id }) else { throw HarborError("PROXY_UNAVAILABLE") }
+        guard !busy, !testing, let profile = library.profiles.first(where: { $0.id == id && !$0.isOfficialManaged }) else { throw HarborError("PROXY_UNAVAILABLE") }
         busy = true; defer { busy = false }
         var proposed = capturedLibrary(); proposed.activeID = id
         let nodes = try JSONSerialization.jsonObject(with: profile.nodes) as? [[String: Any]] ?? []
         try await commit(proposed, validating: nodes)
+        onUserProfileActivated?(id)
         message = L10n.text("配置已切换。")
     }
     func editProfile(_ id: String, name: String, address: String?) throws {
-        guard !busy else { throw HarborError("PROXY_UNAVAILABLE") }
+        guard !busy, id != ProxyProfile.officialManagedID else { throw HarborError("PROXY_UNAVAILABLE") }
         var proposed = capturedLibrary()
-        guard let index = proposed.profiles.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = proposed.profiles.firstIndex(where: { $0.id == id && !$0.isOfficialManaged }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { proposed.profiles[index].name = trimmed }
         if let address { proposed.profiles[index].subscriptionURL = try ProxySubscription.url(address).absoluteString }
         try writeStore(encodedLibrary(proposed)); library = proposed
     }
     func recordProfileFailure(_ id: String, message: String) {
-        guard !busy else { return }
+        guard !busy, id != ProxyProfile.officialManagedID else { return }
         var proposed = capturedLibrary()
-        guard let index = proposed.profiles.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = proposed.profiles.firstIndex(where: { $0.id == id && !$0.isOfficialManaged }) else { return }
         proposed.profiles[index].lastError = message
         do { try writeStore(encodedLibrary(proposed)); library = proposed }
         catch { self.message = L10n.text("未能保存更新记录。") }
     }
     func removeProfile(_ id: String) async throws {
-        guard !busy, !testing else { throw HarborError("PROXY_UNAVAILABLE") }
+        guard !busy, !testing, id != ProxyProfile.officialManagedID else { throw HarborError("PROXY_UNAVAILABLE") }
         busy = true; defer { busy = false }
         var proposed = capturedLibrary(); proposed.profiles.removeAll { $0.id == id }
         if proposed.activeID == id {
@@ -307,6 +323,103 @@ final class ProxyManager: ObservableObject {
             preferences.primary = ""; preferences.backups = []; preferences.enabled = false
         } else { try writeStore(encodedLibrary(proposed)) }
         library = proposed; message = L10n.text("配置已移除。")
+    }
+    /// Upsert the hidden managed profile for PicHarbor's official built-in node.
+    /// Node display names are sanitized to `displayName` and no subscription URL or
+    /// editable/exportable metadata is stored.
+    func upsertOfficialManagedProfile(yaml: String, displayName: String, activate: Bool) async throws {
+        guard !busy, !testing, yaml.utf8.count <= 4 * 1024 * 1024 else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
+        busy = true; defer { busy = false }
+        let object = try await parseProxyDocument(yaml)
+        guard (object["proxy-providers"] as? [String: Any] ?? [:]).isEmpty else { throw HarborError("PROXY_CONFIG_UNSUPPORTED") }
+        let parsedNodes = try ProxyConfiguration.nodes(object)
+        let safeLabel = displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L10n.text("内置节点") : displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sanitizedNodes: [[String: Any]] = parsedNodes.enumerated().map { index, raw in
+            var node = raw
+            node["name"] = parsedNodes.count == 1 ? safeLabel : "\(safeLabel) #\(index + 1)"
+            node["skip-cert-verify"] = false
+            return node
+        }
+        let (nodes, _) = try await compatibleNodes(sanitizedNodes)
+        let data = try JSONSerialization.data(withJSONObject: nodes)
+        let primaryName = (nodes.first?["name"] as? String) ?? safeLabel
+        var proposed = capturedLibrary()
+        let profile = ProxyProfile(
+            id: ProxyProfile.officialManagedID,
+            name: safeLabel,
+            subscriptionURL: nil,
+            nodes: data,
+            primary: primaryName,
+            backups: [],
+            updatedAt: Date(),
+            lastResult: "",
+            lastError: nil,
+            sourceNodes: nil,
+            issues: nil,
+            information: nil,
+            managed: true
+        )
+        if let index = proposed.profiles.firstIndex(where: { $0.isOfficialManaged }) {
+            proposed.profiles[index] = profile
+        } else {
+            proposed.profiles.append(profile)
+        }
+        let previousEnabled = preferences.enabled
+        if activate {
+            proposed.activeID = ProxyProfile.officialManagedID
+            preferences.enabled = true
+        }
+        do {
+            try await commit(proposed, validating: nodes)
+        } catch {
+            if activate { preferences.enabled = previousEnabled }
+            throw error
+        }
+    }
+    func activateOfficialManagedProfile() async throws {
+        guard !busy, !testing, let profile = officialManagedProfile else { throw HarborError("PROXY_UNAVAILABLE") }
+        busy = true; defer { busy = false }
+        let nodes = try JSONSerialization.jsonObject(with: profile.nodes) as? [[String: Any]] ?? []
+        var proposed = capturedLibrary()
+        proposed.activeID = ProxyProfile.officialManagedID
+        let previousEnabled = preferences.enabled
+        preferences.enabled = true
+        do {
+            try await commit(proposed, validating: nodes)
+        } catch {
+            preferences.enabled = previousEnabled
+            throw error
+        }
+    }
+    func restoreUserProxy(activeID: String?, enabled: Bool, removeManaged: Bool = false) async throws {
+        guard !busy, !testing else { throw HarborError("PROXY_UNAVAILABLE") }
+        busy = true; defer { busy = false }
+        var proposed = capturedLibrary()
+        if removeManaged {
+            proposed.profiles.removeAll { $0.isOfficialManaged }
+        }
+        let candidateID = activeID.flatMap { target in
+            proposed.profiles.first(where: { $0.id == target && !$0.isOfficialManaged })?.id
+        }
+        proposed.activeID = candidateID
+        let targetEnabled = candidateID != nil ? enabled : false
+        let previousEnabled = preferences.enabled
+        preferences.enabled = targetEnabled
+        if let candidateID, let targetProfile = proposed.profiles.first(where: { $0.id == candidateID }) {
+            let nodes = try JSONSerialization.jsonObject(with: targetProfile.nodes) as? [[String: Any]] ?? []
+            do {
+                try await commit(proposed, validating: nodes)
+            } catch {
+                preferences.enabled = previousEnabled
+                throw error
+            }
+        } else {
+            try writeStore(encodedLibrary(proposed))
+            await stopCore()
+            running = false; ports = [:]; names = []; generation = UUID(); health = [:]; currentNode = ""; currentDirect = false; automaticNode = ""
+            preferences.primary = ""; preferences.backups = []; preferences.enabled = false
+            library = proposed
+        }
     }
     func stop() async {
         if let starting { _ = try? await starting.value }

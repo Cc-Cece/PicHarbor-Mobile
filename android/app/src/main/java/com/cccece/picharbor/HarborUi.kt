@@ -160,6 +160,7 @@ fun HarborRoot(vm:HarborViewModel,onLogin:()->Unit,onPermissions:()->Unit,onPick
                                 "archive-settings"->ArchiveSettingsScreen(vm,data)
                                 "interface"->InterfaceScreen(vm,data)
                                 "proxy"->ProxyScreen(vm,data)
+                                "official-node"->OfficialNodeScreen(vm,data)
                                 "proxy-profiles"->ProxyProfilesScreen(vm,data)
                                 "proxy-editor"->ProxyEditorScreen(vm,data)
                                 "proxy-profile"->ProxyProfileScreen(vm,data)

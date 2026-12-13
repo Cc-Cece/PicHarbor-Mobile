@@ -112,6 +112,8 @@ struct HarborRootView: View {
         }
         .task {
             await model.boot()
+            OfficialNodeManager.shared.onNotice = { message in model.notice = message }
+            Task { await OfficialNodeManager.shared.refreshOnAppStart() }
             await RemoteServices.shared.start(model)
             #if DEBUG
             if model.installTaskPresentationFixture() { selectedTab = 2; return }
@@ -140,6 +142,7 @@ struct HarborRootView: View {
             if phase == .background { RemoteServices.shared.lifecycle("background") }
             if phase == .active {
                 Task { await RemoteServices.shared.refresh(model); await RemoteServices.shared.flushIfNeeded() }
+                Task { await OfficialNodeManager.shared.flushTelemetryIfPossible() }
                 link.startPresence()
                 Task { await model.library.refresh(); await model.pump() }
             } else {

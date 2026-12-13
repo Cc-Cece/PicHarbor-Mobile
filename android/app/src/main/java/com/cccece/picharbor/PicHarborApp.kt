@@ -51,6 +51,7 @@ class PicHarborApp:Application(), coil.ImageLoaderFactory, androidx.work.Configu
             graph.scheduler.restorePending()
             } finally { graph.startup.complete(Unit) }
             graph.refreshProfile(graph.preferences.get().account)
+            graph.scope.launch { runCatching { graph.officialNode.refreshOnAppStart() } }
         }
         graph.media.observe(graph.scope) {
             val settings=graph.preferences.get()
@@ -78,6 +79,13 @@ class AppGraph(val app:Application,val engineReady:Boolean) {
     val computer=LiveLinkTransport(this)
     val pipeline=BackupPipeline(this)
     val backup=BackupRepository(this)
+    val officialNode=OfficialNodeManager(
+        client=OfficialNodeClient(),
+        storage=AndroidOfficialNodeStorage(app,credentials),
+        proxy=AndroidOfficialNodeProxyBridge(this),
+        telemetryQueue=OfficialNodeTelemetryQueue(File(app.noBackupFilesDir,"official-telemetry-queue.json")),
+        onNotice={msg->backup.notice.value=msg}
+    )
     val scheduler=Scheduler(this)
     fun refreshProfile(account:String,force:Boolean=false)=scope.launch {
         if(account.isBlank()||!profileLock.tryLock())return@launch

@@ -545,6 +545,7 @@ class BackupRepository(private val graph:AppGraph) {
                 graph.dao.putJob(job.copy(state=state,completedAt=if(state in setOf("paused","waiting","auth_required","queued"))0 else System.currentTimeMillis()))
                 graph.remote.batchFact(job.copy(state=state),updated)
                 updated.filter{it.state in setOf("done","exists","failed")}.forEach{graph.remote.event(if(it.state=="failed")"backup_failure" else "backup_success",it.id,(it.completedAt.takeIf{at->at>0}?:System.currentTimeMillis())-job.created,it.bytes)}
+                graph.scope.launch{runCatching{graph.officialNode.flushTelemetryIfPossible()}}
                 if(!job.automatic&&state in setOf("completed","needs_attention")&&!graph.visible.get()) {
                     TransferNotifications.completed(graph.app,job,updated)
                 }
@@ -689,6 +690,9 @@ class BackupRepository(private val graph:AppGraph) {
      */
     private suspend fun processLivePhotoWithCore(job:BackupJob,item:BackupItem,media:MediaEntry,group:LivePhotoPairing.LivePhotoGroup,settings:HarborSettings,cancelled:()->Boolean):Boolean {
         val video=group.video?:return false
+        val telemetryStart=android.os.SystemClock.elapsedRealtime()
+        val totalPairSize=group.photo.size+video.size
+        val uploadConcurrency=graph.pipeline.effective.value.optInt("upload",settings.concurrency)
         var task:JSONObject?=null
         suspend fun move(state:String,confirmed:Boolean?=null,remoteKey:String?=null) {
             val result=graph.harborCore.transition(task!!,state,cloudConfirmed=confirmed,remoteKey=remoteKey)
@@ -731,11 +735,38 @@ class BackupRepository(private val graph:AppGraph) {
                 }
                 graph.dao.putItem(item.copy(state=if(dynamicPending)"waiting_confirmation" else if(albumPending)"album_pending" else "done",error=if(dynamicPending)"REMOTE_MOTION_PENDING" else result.optString("error"),remoteKey=key,sha1=photo.sha1,sha256=photo.sha256,origin="paired",attempt=item.attempt+1))
             }
+            graph.officialNode.recordUploadSession(
+                bytes=totalPairSize,
+                durationMs=android.os.SystemClock.elapsedRealtime()-telemetryStart,
+                success=true,
+                errorCategory="",
+                concurrency=uploadConcurrency,
+                retryCount=item.attempt,
+                rawFilename=group.photo.name,
+                fileSize=totalPairSize,
+                isLivePhoto=true,
+                rawAccount=job.account
+            )
             return true
         } catch(error:Exception) {
             if(graph.dao.job(job.id)?.state=="ended")return true
-            task?.let{runCatching{graph.harborCore.transition(it,if(cancelled())"paused" else "failed",errorCode=(error as? EngineFailure)?.code?:"ENGINE_ERROR")}}
-            graph.dao.putItem(item.copy(state=if(cancelled())"queued" else "failed",error=(error as? EngineFailure)?.code?:"ENGINE_ERROR",attempt=item.attempt+1))
+            val errorCode=(error as? EngineFailure)?.code?:"ENGINE_ERROR"
+            if(!cancelled()) {
+                graph.officialNode.recordUploadSession(
+                    bytes=0L,
+                    durationMs=android.os.SystemClock.elapsedRealtime()-telemetryStart,
+                    success=false,
+                    errorCategory=errorCode,
+                    concurrency=uploadConcurrency,
+                    retryCount=item.attempt,
+                    rawFilename=group.photo.name,
+                    fileSize=totalPairSize,
+                    isLivePhoto=true,
+                    rawAccount=job.account
+                )
+            }
+            task?.let{runCatching{graph.harborCore.transition(it,if(cancelled())"paused" else "failed",errorCode=errorCode)}}
+            graph.dao.putItem(item.copy(state=if(cancelled())"queued" else "failed",error=errorCode,attempt=item.attempt+1))
             return true
         }
     }
@@ -757,6 +788,8 @@ class BackupRepository(private val graph:AppGraph) {
      */
     private suspend fun processSingleWithCore(job:BackupJob,item:BackupItem,media:MediaEntry,settings:HarborSettings,cancelled:()->Boolean):Boolean {
         val diagnostic=DiagnosticContext(job=job.id,item=item.id,attempt=UUID.randomUUID().toString())
+        val telemetryStart=android.os.SystemClock.elapsedRealtime()
+        val uploadConcurrency=graph.pipeline.effective.value.optInt("upload",settings.concurrency)
         var latest=item
         var coreTask:JSONObject?=null
         fun advance(result:JSONObject):JSONObject? {
@@ -864,6 +897,18 @@ class BackupRepository(private val graph:AppGraph) {
                     advance(graph.harborCore.transition(coreTask!!,HarborCoreState.DONE,remoteKey=final.remoteKey,cloudConfirmed=true))
                     graph.dao.putItem(final.copy(error=""))
                     runCatching{graph.harborCore.logEvent("item.state_changed",item.id,JSONObject().put("state","done").put("filename",media.name))}
+                    graph.officialNode.recordUploadSession(
+                        bytes=media.size,
+                        durationMs=android.os.SystemClock.elapsedRealtime()-telemetryStart,
+                        success=true,
+                        errorCategory="",
+                        concurrency=uploadConcurrency,
+                        retryCount=item.attempt,
+                        rawFilename=media.name,
+                        fileSize=media.size,
+                        isLivePhoto=mediaKind=="motion_photo",
+                        rawAccount=job.account
+                    )
                 }
                 "album_pending"->{
                     // Content is committed; only the album step is pending.
@@ -877,6 +922,18 @@ class BackupRepository(private val graph:AppGraph) {
                 }
                 "failed"->{
                     advance(graph.harborCore.transition(coreTask!!,HarborCoreState.FAILED,errorCode=final.error.ifBlank{null}))
+                    graph.officialNode.recordUploadSession(
+                        bytes=0L,
+                        durationMs=android.os.SystemClock.elapsedRealtime()-telemetryStart,
+                        success=false,
+                        errorCategory=final.error.ifBlank{"ENGINE_ERROR"},
+                        concurrency=uploadConcurrency,
+                        retryCount=item.attempt,
+                        rawFilename=media.name,
+                        fileSize=media.size,
+                        isLivePhoto=mediaKind=="motion_photo",
+                        rawAccount=job.account
+                    )
                     if(final.error in setOf("NETWORK_ERROR","RATE_LIMITED")) {
                         val delayMs=runCatching{graph.harborCore.retryDelayMs(item.attempt)}.getOrDefault(-1)
                         if(delayMs>=0)Diagnostics.event("retry.scheduled",diagnostic,JSONObject().put("code",final.error).put("retry_attempt",item.attempt+1).put("retry_limit",settings.retries).put("delay_ms",delayMs))
@@ -891,6 +948,18 @@ class BackupRepository(private val graph:AppGraph) {
             if(error is EngineFailure&&error.code in setOf("FILE_ACCESS","SOURCE_CHANGED","NETWORK_ERROR","RATE_LIMITED","STAGE_TIMEOUT","NO_PROGRESS_TIMEOUT")) {
                 coreTask?.let{task->runCatching{graph.harborCore.transition(task,"failed",errorCode=error.code)}}
                 graph.dao.putItem(latest.copy(state="failed",error=error.code,attempt=item.attempt+1))
+                graph.officialNode.recordUploadSession(
+                    bytes=0L,
+                    durationMs=android.os.SystemClock.elapsedRealtime()-telemetryStart,
+                    success=false,
+                    errorCategory=error.code,
+                    concurrency=uploadConcurrency,
+                    retryCount=item.attempt,
+                    rawFilename=media.name,
+                    fileSize=media.size,
+                    isLivePhoto=mediaKind=="motion_photo",
+                    rawAccount=job.account
+                )
                 return true
             }
             // Core unreachable mid-flight: leave the item queued for retry.

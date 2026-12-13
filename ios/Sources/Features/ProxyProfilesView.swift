@@ -28,8 +28,19 @@ struct ProxyProfilesView: View {
             }
             if working { ProgressView(L10n.text("正在导入…")) }
             if !status.isEmpty { Section { Text(status).font(.footnote).textSelection(.enabled) } }
+            if proxy.isOfficialManagedActive, let official = proxy.officialManagedProfile {
+                Section {
+                    NavigationLink { OfficialNodeView() } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(official.name, systemImage: "bolt.shield.fill")
+                            Text(L10n.text("当前正在使用官方节点，切换到下方自有配置将停用官方节点。"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
             Section(L10n.text("已保存的配置")) {
-                ForEach(proxy.library.profiles) { profile in
+                ForEach(proxy.userProfiles) { profile in
                     NavigationLink { ProxyProfileEditor(profileID: profile.id) } label: {
                         HStack {
                             Image(systemName: profile.id == proxy.library.activeID ? "checkmark.circle.fill" : "doc.text")
@@ -44,7 +55,7 @@ struct ProxyProfilesView: View {
                         }
                     }
                 }
-                if proxy.library.profiles.isEmpty { Text(L10n.text("尚未添加配置。")) }
+                if proxy.userProfiles.isEmpty { Text(L10n.text("尚未添加配置。")) }
             }
             if model.activeCount > 0 { Text(L10n.text("请先暂停备份，再更新或切换配置。")) }
             Text(L10n.text("支持 Clash Meta 配置，最多保存 20 份，每份最多 64 个节点。"))
@@ -95,7 +106,7 @@ struct ProxyProfileEditor: View {
     private enum InputField: Hashable { case name, address }
     @FocusState private var inputField: InputField?
     private var currentID: String? { savedID ?? profileID }
-    private var profile: ProxyProfile? { proxy.library.profiles.first { $0.id == currentID } }
+    private var profile: ProxyProfile? { proxy.library.profiles.first { $0.id == currentID && !$0.isOfficialManaged } }
     private var isSubscription: Bool { profile == nil || profile?.subscriptionURL != nil }
     private var canChange: Bool { model.activeCount == 0 && !working && !proxy.busy && !proxy.testing }
     var body: some View {

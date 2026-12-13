@@ -25,7 +25,26 @@ class CredentialStore(context:Context) {
     /** Proxy password storage: device-level, separate from account credentials. */
     private val proxyPrefs=context.getSharedPreferences("proxy_v2",Context.MODE_PRIVATE)
     private val proxyAlias="picharbor.proxy.v1"
+    private val officialTokenAlias="picharbor.official.token.v1"
     val accounts=MutableStateFlow(listOf<SavedAccount>())
+    @Synchronized fun saveOfficialNodeToken(token:String) {
+        if(token.isEmpty()){clearOfficialNodeToken();return}
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,key(officialTokenAlias,true))}
+        check(proxyPrefs.edit().putString("official_token_iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP))
+            .putString("official_token",Base64.encodeToString(cipher.doFinal(token.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP)).commit())
+    }
+    @Synchronized fun loadOfficialNodeToken():String? {
+        val data=proxyPrefs.getString("official_token",null)?:return null
+        val iv=proxyPrefs.getString("official_token_iv",null)?:return null
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE,key(officialTokenAlias),GCMParameterSpec(128,Base64.decode(iv,Base64.NO_WRAP)))
+        }
+        return cipher.doFinal(Base64.decode(data,Base64.NO_WRAP)).toString(Charsets.UTF_8)
+    }
+    @Synchronized fun clearOfficialNodeToken() {
+        check(proxyPrefs.edit().remove("official_token_iv").remove("official_token").commit())
+        KeyStore.getInstance("AndroidKeyStore").apply{load(null);if(containsAlias(officialTokenAlias))deleteEntry(officialTokenAlias)}
+    }
     @Synchronized fun saveProxyLibrary(value:String) {
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key("picharbor.proxy.library.v1",true))

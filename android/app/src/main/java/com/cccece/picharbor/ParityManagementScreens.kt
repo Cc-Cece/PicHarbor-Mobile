@@ -47,6 +47,7 @@ fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()-
             SettingsRow("备份范围",icon=Icons.Outlined.Folder,onClick={vm.navigate("folders")})
             SettingsRow("网络与后台",icon=Icons.Outlined.Wifi,onClick={vm.navigate("network")})
             SettingsRow("应用内代理",icon=Icons.Outlined.Public,onClick={vm.navigate("proxy")})
+            SettingsRow("官方节点",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
             SettingsRow("活动记录",icon=Icons.Outlined.Archive,onClick={vm.navigate("archive-settings")})
             SettingsRow("传输到电脑",icon=Icons.Outlined.Computer,onClick={vm.navigate("live-link")})
         }
@@ -163,8 +164,12 @@ fun ProxyScreen(vm:HarborViewModel,data:HarborUiData) {
     ProductPage("应用内代理",vm) {
         ProductSection(footer="仅用于 PicHarbor 连接 Google，不影响其他应用。") {ToggleRow("仅代理 PicHarbor","",data.settings.proxyEnabled,enabled=!vm.busy&&!testing){vm.setBoolean("proxyEnabled",it)}}
         ProductSection {
+            SettingsRow("官方节点",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
             SettingsRow("配置与订阅",icon=Icons.Outlined.List,onClick={vm.navigate("proxy-profiles")})
-            proxy.profile()?.let{ProductValue("正在使用",it.getString("name"),false);ProductValue("节点数量",it.getJSONArray("nodes").length().toString())}
+            proxy.profile()?.let{ active ->
+                ProductValue("正在使用",active.getString("name"),false)
+                if(!ProxyManager.isOfficialManaged(active))ProductValue("节点数量",active.getJSONArray("nodes").length().toString())
+            }
         }
         ProductSection("节点选择与切换","任务可单独设置。测速不会中断正在上传的文件；仅在允许时使用直连。") {
             ProductPicker("节点选择",library.optString("selection","automatic"),listOf("automatic" to "自动","manual" to "手动"),!vm.busy&&!testing,description="优先保持正常连接，失败后结合延时和近期表现选择其他节点。"){value->vm.proxyAction{proxy.policy("selection",value)}}
@@ -199,11 +204,17 @@ fun ProxyProfilesScreen(vm:HarborViewModel,data:HarborUiData) {
             ProductAction("扫码添加订阅",Icons.Outlined.QrCodeScanner,enabled=!vm.busy){vm.navigate("proxy-editor");vm.scanQr("proxy",false)}
             ProductAction("导入 Clash 配置文件",Icons.Outlined.FileOpen,enabled=!vm.busy,onClick=vm.proxyFilePicker)
         }
+        val managedActive=library.optString("active")==ProxyManager.OFFICIAL_MANAGED_PROFILE_ID
+        val officialProfile=vm.graph.proxy.officialManagedProfile()
+        if(managedActive&&officialProfile!=null) {
+            ProductSection {
+                SettingsRow(officialProfile.getString("name"),"当前正在使用官方节点，切换到下方自有配置将停用官方节点。",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
+            }
+        }
         ProductSection("已保存的配置", "支持 Clash Meta 配置，最多保存 20 份，每份最多 64 个节点。") {
-            val profiles=library.getJSONArray("profiles")
-            if(profiles.length()==0)LText("尚未添加配置。",modifier=Modifier.padding(16.dp))
-            for(i in 0 until profiles.length()) {
-                val profile=profiles.getJSONObject(i)
+            val profiles=vm.graph.proxy.userProfiles()
+            if(profiles.isEmpty())LText("尚未添加配置。",modifier=Modifier.padding(16.dp))
+            profiles.forEach { profile ->
                 SettingsRow(profile.getString("name"),"${profile.getJSONArray("nodes").length()} 个节点",icon=if(profile.getString("id")==library.optString("active"))Icons.Outlined.CheckCircle else Icons.Outlined.Description,onClick={vm.showProfile(profile.getString("id"))})
             }
         }
@@ -245,7 +256,7 @@ fun ProxyEditorScreen(vm:HarborViewModel,data:HarborUiData) {
 @Composable
 fun ProxyProfileScreen(vm:HarborViewModel,data:HarborUiData) {
     val proxy=vm.graph.proxy;val library by proxy.library.collectAsState();val profiles=library.getJSONArray("profiles")
-    val profile=(0 until profiles.length()).map{profiles.getJSONObject(it)}.firstOrNull{it.getString("id")==vm.inspectedProfile}
+    val profile=(0 until profiles.length()).map{profiles.getJSONObject(it)}.firstOrNull{it.getString("id")==vm.inspectedProfile&&!ProxyManager.isOfficialManaged(it)}
     var remove by remember{mutableStateOf(false)}
     ProductPage("配置详情",vm) {
         if(profile!=null) {

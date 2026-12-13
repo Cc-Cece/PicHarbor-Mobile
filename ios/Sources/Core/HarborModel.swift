@@ -433,6 +433,7 @@ final class HarborModel: ObservableObject {
     private func persist(_ value: BackupJob, recoveryBudget: BackupRecoveryBudget? = nil) async throws {
         guard let store else { throw HarborError("DATABASE_ERROR") }
         if lookupJob(value.id)?.activityHidden == true && value.activityHidden != true { return }
+        let previousState = lookupJob(value.id)?.state
         let previousError = lookupJob(value.id)?.error ?? ""
         let previousAttempts = lookupJob(value.id)?.attempts ?? 0
         var value = value; value.updated = Date()
@@ -464,6 +465,22 @@ final class HarborModel: ObservableObject {
             if !value.error.isEmpty && (value.error != previousError || value.attempts != previousAttempts) { RemoteServices.shared.observe("error.operation", fields: ["error_code": value.error, "stage": value.failureStage ?? "unknown"]) }
             if value.state == .completed { RemoteServices.shared.event("backup_success", id: value.id, duration: (value.completedAt ?? Date()).timeIntervalSince(value.created) * 1000, bytes: value.resources.reduce(Int64(0)) { $0 + $1.size }) }
             if value.state == .failed { RemoteServices.shared.event("backup_failure", id: value.id) }
+            if previousState != value.state && (value.state == .completed || value.state == .failed) {
+                let totalSize = value.resources.reduce(Int64(0)) { $0 + $1.size }
+                let durationMs = Int64(max(0, (value.completedAt ?? Date()).timeIntervalSince(value.created) * 1000))
+                OfficialNodeManager.shared.recordUploadSession(
+                    bytes: value.state == .completed ? totalSize : 0,
+                    durationMs: durationMs,
+                    success: value.state == .completed,
+                    errorCategory: value.state == .completed ? "" : value.error,
+                    concurrency: max(1, pipelineLimits.upload),
+                    retryCount: max(0, value.attempts - 1),
+                    rawFilename: value.sources.first?.name ?? "",
+                    fileSize: totalSize,
+                    isLivePhoto: value.isLive,
+                    rawAccount: value.account
+                )
+            }
             MobileDiagnostics.shared.record("task.persisted", task: value.id, fields: ["state": value.state.rawValue, "error_code": value.error, "resource_count": value.resources.count, "revision": value.generation ?? 0])
         }
         catch { fatalStorage(error); throw error }
