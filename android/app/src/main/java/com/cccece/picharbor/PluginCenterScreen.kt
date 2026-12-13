@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -29,6 +30,7 @@ import org.json.JSONObject
 fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
     val plugins by vm.graph.plugins.visiblePlugins.collectAsState()
     var showingUnlockDialog by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val pendingImport by vm.graph.plugins.pendingImport.collectAsState()
     val officialState by vm.graph.officialNode.state.collectAsState()
     val library by vm.graph.proxy.library.collectAsState()
@@ -50,7 +52,30 @@ fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
         )
     }
 
-    ProductPage("插件中心", vm) {
+    ProductPage(
+        title = "插件中心",
+        vm = vm,
+        actions = {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    LIcon(Icons.Outlined.MoreVert, "更多")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { LText("输入兑换码") },
+                        leadingIcon = { LIcon(Icons.Outlined.Key, null) },
+                        onClick = {
+                            menuExpanded = false
+                            showingUnlockDialog = true
+                        }
+                    )
+                }
+            }
+        }
+    ) {
         ProductSection(footer = "仅支持本地导入经官方 ECDSA 副署验证的 .zip 插件包。移动端支持声明式与服务器遥控层插件，原生进程层与 JS 沙箱层将被拒绝安装。") {
             ProductAction(
                 label = "导入插件包 (.zip)",
@@ -62,46 +87,73 @@ fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
         }
 
         ProductSection("已安装插件") {
-            plugins.forEach { plugin ->
-                val resolvedName = plugin.manifest.resolveText(
-                    plugin.manifest.nameKey,
-                    plugin.manifest.name,
-                    localeTag,
-                    translator
+            if (plugins.isEmpty()) {
+                LText(
+                    "暂无已安装插件",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 )
-                val toggleEnabled = if (plugin.isOfficialNode) {
-                    !officialState.busy && !vm.busy && !testing && !backupRunning && (
-                        isOfficialNodeActive ||
-                            !officialState.isLoggedIn ||
-                            (officialState.usage?.unavailableReason() == null && (!officialState.needsReauth || officialState.isBoundProfileUsable))
-                        )
-                } else {
-                    !vm.busy && plugin.state != ModuleLifecycleState.DISABLED
-                }
-
-                PluginListRow(
-                    title = resolvedName,
-                    version = plugin.version,
-                    isOfficial = plugin.isOfficial,
-                    stateLabel = plugin.state.displayLabel(),
-                    checked = plugin.enabled,
-                    toggleEnabled = toggleEnabled,
-                    onClick = { vm.showPlugin(plugin.id) },
-                    onToggle = { nextChecked ->
-                        if (plugin.isOfficialNode) {
-                            if (!officialState.isLoggedIn) {
-                                vm.say("请先在官方节点详情页登录或注册账号")
-                                vm.showPlugin(plugin.id)
-                            } else {
-                                vm.proxyAction { vm.graph.officialNode.setOfficialNodeEnabled(nextChecked) }
-                            }
-                        } else {
-                            vm.setPluginEnabled(plugin.id, nextChecked)
-                        }
+            } else {
+                plugins.forEach { plugin ->
+                    val resolvedName = plugin.manifest.resolveText(
+                        plugin.manifest.nameKey,
+                        plugin.manifest.name,
+                        localeTag,
+                        translator
+                    )
+                    val toggleEnabled = if (plugin.isOfficialNode) {
+                        !officialState.busy && !vm.busy && !testing && !backupRunning && (
+                            isOfficialNodeActive ||
+                                !officialState.isLoggedIn ||
+                                (officialState.usage?.unavailableReason() == null && (!officialState.needsReauth || officialState.isBoundProfileUsable))
+                            )
+                    } else {
+                        !vm.busy && plugin.state != ModuleLifecycleState.DISABLED
                     }
-                )
+
+                    PluginListRow(
+                        title = resolvedName,
+                        version = plugin.version,
+                        isOfficial = plugin.isOfficial,
+                        stateLabel = plugin.state.displayLabel(),
+                        checked = plugin.enabled,
+                        toggleEnabled = toggleEnabled,
+                        onClick = { vm.showPlugin(plugin.id) },
+                        onToggle = { nextChecked ->
+                            if (plugin.isOfficialNode) {
+                                if (!officialState.isLoggedIn) {
+                                    vm.say("请先在官方节点详情页登录或注册账号")
+                                    vm.showPlugin(plugin.id)
+                                } else {
+                                    vm.proxyAction { vm.graph.officialNode.setOfficialNodeEnabled(nextChecked) }
+                                }
+                            } else {
+                                vm.setPluginEnabled(plugin.id, nextChecked)
+                            }
+                        }
+                    )
+                }
             }
         }
+    }
+
+    if (showingUnlockDialog) {
+        PluginUnlockDialog(
+            busy = vm.busy,
+            onDismiss = { showingUnlockDialog = false },
+            onSubmit = { code, onError ->
+                vm.unlockPlugin(code) { err ->
+                    if (err == null) {
+                        showingUnlockDialog = false
+                    } else {
+                        onError(err)
+                    }
+                }
+            }
+        )
     }
 
     pendingImport?.let { pending ->
@@ -292,7 +344,7 @@ fun PluginDetailScreen(vm: HarborViewModel, data: HarborUiData) {
     }
 
     val plugin = plugins.firstOrNull { it.id == vm.inspectedPlugin }
-    if (plugin == null) {
+    if (plugin == null || !plugin.isVisibleInCenter) {
         ProductPage("插件详情", vm) {
             Helper("插件不存在或已被卸载。")
         }
@@ -430,6 +482,8 @@ fun PluginAboutScreen(vm: HarborViewModel) {
     }
 
     val manifest = plugin.manifest
+    var confirmRehide by remember { mutableStateOf(false) }
+
     ProductPage("关于此插件", vm) {
         ProductSection("插件信息") {
             ProductValue("版本", manifest.version, localized = false)
@@ -463,6 +517,43 @@ fun PluginAboutScreen(vm: HarborViewModel) {
                 }
             }
         }
+
+        if (plugin.canRehide) {
+            ProductSection {
+                ProductAction("重新隐藏", enabled = !vm.busy, destructive = true) {
+                    confirmRehide = true
+                }
+            }
+        }
+    }
+
+    if (confirmRehide) {
+        val origin = vm.pageKey
+        AlertDialog(
+            onDismissRequest = { confirmRehide = false },
+            title = { LText("重新隐藏此插件？") },
+            text = { LText("隐藏后需重新输入兑换码才能在插件中心显示。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRehide = false
+                    vm.rehidePlugin(plugin.id, origin)
+                }) { LText("重新隐藏") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRehide = false }) { LText("取消") }
+            }
+        )
+    }
+
+    if (vm.pluginImportError.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { vm.clearPluginImportError() },
+            title = { LText("插件操作未完成") },
+            text = { LText(vm.pluginImportError, localize = false) },
+            confirmButton = {
+                TextButton(onClick = { vm.clearPluginImportError() }) { LText("好") }
+            }
+        )
     }
 }
 
@@ -613,4 +704,65 @@ private fun PluginSchemaSettingsSection(
             }
         }
     }
+}
+
+@Composable
+private fun PluginUnlockDialog(
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String, (String) -> Unit) -> Unit
+) {
+    var codeInput by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { LText("解锁隐藏插件") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = codeInput,
+                    onValueChange = {
+                        codeInput = it
+                        if (errorMessage.isNotEmpty()) errorMessage = ""
+                    },
+                    label = { LText("兑换码") },
+                    singleLine = true,
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LText(
+                    "8 位字母数字（含 4–6 位数字），不区分大小写",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (errorMessage.isNotEmpty()) {
+                    LText(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && PluginUnlockCode.normalize(codeInput).isNotEmpty(),
+                onClick = {
+                    if (!PluginUnlockCode.isValidFormat(codeInput)) {
+                        errorMessage = "请输入 8 位字母数字兑换码（含 4–6 位数字）。"
+                    } else {
+                        onSubmit(codeInput) { err -> errorMessage = err }
+                    }
+                }
+            ) { LText("解锁") }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { LText("取消") }
+        }
+    )
 }

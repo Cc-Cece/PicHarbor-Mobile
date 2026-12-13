@@ -106,6 +106,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
             withContext(Dispatchers.IO){graph.plugins.rehidePlugin(pluginId)}
             message="插件已重新隐藏"
             backFrom(origin)
+            if(page=="plugin-detail" && inspectedPlugin==pluginId) back()
         } catch (error: ModuleFrameworkException) {
             pluginImportError="${error.message}（${error.code}）"
         }

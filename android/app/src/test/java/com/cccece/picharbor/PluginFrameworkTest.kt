@@ -306,4 +306,90 @@ class PluginFrameworkTest {
         }
         assertEquals(ModuleErrorCodes.ARCHIVE_INVALID, slipErr.code)
     }
+
+    @Test
+    fun hiddenPluginMechanismUnlockPersistenceRehideAndOfficialNodeExistingUser() = runBlocking {
+        val keyPair = generateP256KeyPair()
+        val verifier = ModuleSignatureVerifier(ModuleTrustKeyRing(listOf(trustedKeyFrom("test-official-2026", keyPair))))
+        val hostDir = tempFolder.newFolder("plugins-hidden")
+        val manager = PluginRegistryManager(hostDir, verifier)
+
+        // Official Node is hidden by default for new users and filtered out of visiblePlugins.
+        val official = manager.pluginById(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)
+        assertNotNull(official)
+        assertTrue(official!!.isHiddenByDefault)
+        assertFalse(official.isUnlocked)
+        assertEquals(
+            "623e18d25c041cd49463286fbab6264980836d3e99914a5b15b3944513e415e2",
+            official.manifest.unlockCodeSha256
+        )
+        assertFalse(manager.visiblePlugins.value.any { it.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID })
+
+        // Unlock code format validation: 8 ASCII alphanumeric chars with 4-6 digits, case/space insensitive.
+        assertTrue(PluginUnlockCode.isValidFormat(" ab 1234 cd "))
+        assertTrue(PluginUnlockCode.isValidFormat("a1b2c3d4"))
+        assertTrue(PluginUnlockCode.isValidFormat("AB123456"))
+        assertFalse(PluginUnlockCode.isValidFormat("ABC1234"))
+        assertFalse(PluginUnlockCode.isValidFormat("ABCD123E"))
+        assertFalse(PluginUnlockCode.isValidFormat("A1234567"))
+        assertFalse(PluginUnlockCode.isValidFormat("AB12-345"))
+
+        // Install a synthetic hidden plugin with a known test unlock code (never Official Node's plaintext).
+        val testCodeHash = PluginUnlockCode.sha256Hex("XY1234ZW")
+        val hiddenManifest = JSONObject(sampleDeclarativeManifest("picharbor.demo.hidden"))
+            .put("hiddenByDefault", true)
+            .put("unlockCodeSha256", testCodeHash)
+            .toString()
+        val hiddenZip = buildSignedZip(hiddenManifest, signingKey = keyPair)
+        val pending = manager.prepareImport(ByteArrayInputStream(hiddenZip))
+        manager.confirmPendingImport(pending.token)
+
+        // Hidden plugin is registered but filtered out of visiblePlugins before unlock.
+        assertNotNull(manager.pluginById("picharbor.demo.hidden"))
+        assertFalse(manager.visiblePlugins.value.any { it.id == "picharbor.demo.hidden" })
+
+        // Mismatching valid-format code fails.
+        val mismatchErr = assertThrows(ModuleFrameworkException::class.java) {
+            runBlocking { manager.unlockPlugin("ZZ9876YY") }
+        }
+        assertEquals(ModuleErrorCodes.UNLOCK_CODE_MISMATCH, mismatchErr.code)
+
+        // Lowercase + whitespace code normalizes, matches SHA-256, unlocks, and persists across reload.
+        val unlocked = manager.unlockPlugin(" xy 1234 zw ")
+        assertEquals("picharbor.demo.hidden", unlocked.id)
+        assertTrue(unlocked.isUnlocked)
+        assertTrue(unlocked.canRehide)
+        assertTrue(manager.visiblePlugins.value.any { it.id == "picharbor.demo.hidden" })
+
+        val reloaded = PluginRegistryManager(hostDir, verifier)
+        assertTrue(reloaded.visiblePlugins.value.any { it.id == "picharbor.demo.hidden" })
+
+        // Re-hide removes it from visiblePlugins and persists across reload until code is entered again.
+        reloaded.rehidePlugin("picharbor.demo.hidden")
+        assertFalse(reloaded.visiblePlugins.value.any { it.id == "picharbor.demo.hidden" })
+        val afterRehide = PluginRegistryManager(hostDir, verifier)
+        assertFalse(afterRehide.visiblePlugins.value.any { it.id == "picharbor.demo.hidden" })
+
+        // Existing logged-in / enabled Official Node user sees Official Node directly without entering code.
+        val existingHost = PluginRegistryManager(tempFolder.newFolder("plugins-hidden-existing"))
+        assertFalse(existingHost.visiblePlugins.value.any { it.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID })
+        existingHost.syncOfficialNodeState(
+            isLoggedIn = true,
+            isOfficialNodeActive = false,
+            unavailableReason = null,
+            hasBeenEnabledPreviously = true
+        )
+        assertTrue(existingHost.visiblePlugins.value.any { it.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID })
+
+        // Re-hiding Official Node keeps it hidden even if syncOfficialNodeState runs again.
+        existingHost.rehidePlugin(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)
+        assertFalse(existingHost.visiblePlugins.value.any { it.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID })
+        existingHost.syncOfficialNodeState(
+            isLoggedIn = true,
+            isOfficialNodeActive = false,
+            unavailableReason = null,
+            hasBeenEnabledPreviously = true
+        )
+        assertFalse(existingHost.visiblePlugins.value.any { it.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID })
+    }
 }

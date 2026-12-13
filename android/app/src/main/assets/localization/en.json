@@ -1744,5 +1744,22 @@
   "未申请权限": "No permissions requested",
   "来源：{0}": "Source: {0}",
   "第三方插件": "Third-Party Plugin",
-  "能力权限": "Capabilities & Permissions"
+  "能力权限": "Capabilities & Permissions",
+  "8 位字母数字（含 4–6 位数字），不区分大小写": "8 alphanumeric characters (4–6 digits), case-insensitive",
+  "兑换码": "Redeem Code",
+  "兑换码无效，请检查后重试。": "Invalid redeem code. Please check and try again.",
+  "已解锁：{0}": "Unlocked: {0}",
+  "插件已重新隐藏": "Plugin hidden again",
+  "插件解锁码 SHA-256 哈希格式无效。": "Invalid plugin unlock code SHA-256 hash format.",
+  "暂无已安装插件": "No installed plugins",
+  "解锁": "Unlock",
+  "解锁隐藏插件": "Unlock Hidden Plugin",
+  "该插件不支持重新隐藏。": "This plugin cannot be hidden again.",
+  "请输入 8 位字母数字兑换码（含 4–6 位数字）。": "Enter an 8-character alphanumeric redeem code (with 4–6 digits).",
+  "输入兑换码": "Enter Redeem Code",
+  "重新隐藏": "Hide Again",
+  "重新隐藏失败，请重试。": "Failed to hide plugin again. Please try again.",
+  "重新隐藏此插件？": "Hide this plugin again?",
+  "隐藏后需重新输入兑换码才能在插件中心显示。": "Once hidden, you will need to enter the redeem code again to show it in Plugin Center.",
+  "隐藏插件缺少有效的解锁码 SHA-256 哈希。": "Hidden plugin is missing a valid unlock code SHA-256 hash."
 }

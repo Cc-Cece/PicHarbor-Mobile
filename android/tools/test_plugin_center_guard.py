@@ -202,7 +202,25 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         self.assertEqual(en.get("插件中心"), "Plugin Center")
         self.assertEqual(hk.get("插件中心"), "插件中心")
         self.assertEqual(set(en.keys()), set(hk.keys()))
-        for key in ("关于此插件", "官方插件", "第三方插件", "执行方式", "能力权限", "未申请权限", "官方插件，可使用内部接口"):
+        for key in (
+            "关于此插件",
+            "官方插件",
+            "第三方插件",
+            "执行方式",
+            "能力权限",
+            "未申请权限",
+            "官方插件，可使用内部接口",
+            "输入兑换码",
+            "解锁隐藏插件",
+            "兑换码",
+            "解锁",
+            "重新隐藏",
+            "重新隐藏此插件？",
+            "隐藏后需重新输入兑换码才能在插件中心显示。",
+            "暂无已安装插件",
+            "已解锁：{0}",
+            "插件已重新隐藏",
+        ):
             self.assertIn(key, en)
             self.assertIn(key, hk)
 
@@ -217,8 +235,73 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
             "importRejectsNativeProcessAndJsSandboxExecutionLayers",
             "importAcceptsSignedDeclarativePluginAfterPermissionConfirmationAndPersistsSettings",
             "importAcceptsSignedRemoteServerPluginAndRejectsZipSlip",
+            "hiddenPluginMechanismUnlockPersistenceRehideAndOfficialNodeExistingUser",
         ):
             self.assertIn(expected, tests)
+
+    def test_hidden_plugin_mechanism_unlock_rehide_official_node_and_disclaimers(self):
+        fw = self._read(SRC / "PluginFramework.kt")
+        screen = self._read(SRC / "PluginCenterScreen.kt")
+        vm = self._read(SRC / "HarborViewModel.kt")
+
+        # Framework-level manifest hidden fields & validation
+        self.assertIn("val hiddenByDefault: Boolean = false", fw)
+        self.assertIn("val unlockCodeSha256: String? = null", fw)
+        self.assertIn("private fun validateHiddenPolicy(manifest: ModuleManifest)", fw)
+        self.assertIn("val isHiddenByDefault: Boolean get() = manifest.hiddenByDefault", fw)
+        self.assertIn("val isVisibleInCenter: Boolean get() = !isHiddenByDefault || isUnlocked", fw)
+        self.assertIn("val canRehide: Boolean get() = isHiddenByDefault && isUnlocked", fw)
+        self.assertIn("val visiblePlugins: StateFlow<List<PluginSnapshot>>", fw)
+        self.assertIn("_visiblePlugins.value = list.filter { it.isVisibleInCenter }", fw)
+
+        # Unlock verification & persistence
+        self.assertIn("object PluginUnlockCode", fw)
+        self.assertIn("fun normalize(raw: String): String", fw)
+        self.assertIn("fun sha256Hex(raw: String): String", fw)
+        self.assertIn("class PluginHiddenStateStore", fw)
+        self.assertIn('File(rootDir, "hidden-state.json")', fw)
+        self.assertIn("suspend fun unlockPlugin(rawCode: String): PluginSnapshot", fw)
+        self.assertIn("suspend fun rehidePlugin(pluginId: String)", fw)
+
+        # Plugin Center & About UI wiring for hidden filtering, unlock, and re-hide
+        self.assertIn("vm.graph.plugins.visiblePlugins.collectAsState()", screen)
+        self.assertIn('LText("输入兑换码")', screen)
+        self.assertIn("PluginUnlockDialog(", screen)
+        self.assertIn("vm.unlockPlugin(", screen)
+        self.assertIn("if (plugin == null || !plugin.isVisibleInCenter)", screen)
+        self.assertIn("if (plugin.canRehide)", screen)
+        self.assertIn('ProductAction("重新隐藏"', screen)
+        self.assertIn("vm.rehidePlugin(", screen)
+        self.assertIn("fun unlockPlugin(", vm)
+        self.assertIn("fun rehidePlugin(", vm)
+
+        # Official Node default hidden with exact SHA-256 hash & existing-user direct visibility
+        self.assertIn(
+            'const val OFFICIAL_NODE_UNLOCK_CODE_SHA256 = "623e18d25c041cd49463286fbab6264980836d3e99914a5b15b3944513e415e2"',
+            fw,
+        )
+        official_block = fw[fw.index("fun officialNodeManifest()"):fw.index("fun officialNodeInternalPrivileges()")]
+        self.assertIn("hiddenByDefault = true", official_block)
+        self.assertIn("unlockCodeSha256 = PluginFrameworkConstants.OFFICIAL_NODE_UNLOCK_CODE_SHA256", official_block)
+        self.assertIn("val nextExistingUser = isLoggedIn || isOfficialNodeActive || hasBeenEnabledPreviously", fw)
+        self.assertIn("hiddenStateStore.markUnlockedIfNotManuallyHidden(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)", fw)
+        self.assertIn("(officialNodeExistingUser && !hiddenStateStore.isManuallyHidden(officialId))", fw)
+
+        # Three bilingual disclaimer comments in manifest, unlock verification, and official node registration; never in UI
+        zh_disclaimer = "免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取"
+        en_disclaimer = "Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted"
+        self.assertEqual(fw.count(zh_disclaimer), 3)
+        self.assertEqual(fw.count(en_disclaimer), 3)
+        manifest_block = fw[fw.index("data class ModuleManifest("):fw.index("data class PluginInternalPrivilege(")]
+        unlock_block = fw[fw.index("object PluginUnlockCode") - 600:fw.index("class PluginHiddenStateStore")]
+        self.assertIn(zh_disclaimer, manifest_block)
+        self.assertIn(en_disclaimer, manifest_block)
+        self.assertIn(zh_disclaimer, unlock_block)
+        self.assertIn(en_disclaimer, unlock_block)
+        self.assertIn(zh_disclaimer, official_block)
+        self.assertIn(en_disclaimer, official_block)
+        self.assertNotIn("免责声明", screen)
+        self.assertNotIn("visibility gate", screen)
 
 
 if __name__ == "__main__":

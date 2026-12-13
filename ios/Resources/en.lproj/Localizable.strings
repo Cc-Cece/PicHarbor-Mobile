@@ -1,6 +1,7 @@
 "%.1f 秒" = "%.1f s";
 "14 天 / 64 MiB" = "14 days / 64 MiB";
 "16 位兑换码" = "16-character redeem code";
+"8 位字母数字（含 4–6 位数字），不区分大小写" = "8 alphanumeric characters (4–6 digits), case-insensitive";
 "A · 运行环境" = "A · Runtime";
 "B · Google 账号" = "B · Google account";
 "Google 拒绝了应用内登录。可导入已有 gpmc 凭据验证，其余情况需要调整认证适配。" = "Google declined in-app sign-in. Try importing existing gpmc credentials.";
@@ -205,7 +206,9 @@
 "先拉取 iCloud 原图到本地" = "Fetch iCloud Originals First";
 "先测试启动应用，再逐个测试候选。返回 PicHarbor 后记录实际打开的页面。系统接受链接不代表已到达目标页面。" = "Test app launch first, then each candidate. Return to PicHarbor to record the page that opened. System acceptance does not prove the target page opened.";
 "光圈" = "Aperture";
+"兑换码" = "Redeem Code";
 "兑换码无效、已过期或名额已用完。" = "Redeem code is invalid, expired, or has no remaining uses.";
+"兑换码无效，请检查后重试。" = "Invalid redeem code. Please check and try again.";
 "兑换码需为 16 位字符。" = "Redeem code must be 16 characters.";
 "全局兜底策略" = "Global fallback policy";
 "全选" = "Select All";
@@ -504,6 +507,7 @@
 "已确认动态处理完成" = "Motion processing confirmed";
 "已签名的载荷不是合法 JSON。" = "Signed payload is not valid JSON.";
 "已绑定 · {0}" = "Bound · {0}";
+"已解锁：{0}" = "Unlocked: {0}";
 "已跳过 {0} 项仅保存在 iCloud 的原件" = "Skipped {0} originals that are only in iCloud";
 "已连接" = "Connected";
 "已连接 {0}" = "Connected to {0}";
@@ -664,6 +668,7 @@
 "插件已卸载" = "Plugin uninstalled";
 "插件已启用：{0}" = "Plugin enabled: {0}";
 "插件已安装：{0}" = "Plugin installed: {0}";
+"插件已重新隐藏" = "Plugin hidden again";
 "插件执行层声明无效。" = "Invalid plugin execution layer declaration.";
 "插件操作未完成" = "Plugin Action Failed";
 "插件支持的执行层列表中存在未知项。" = "Manifest supportedLayers contains an unknown execution layer.";
@@ -676,6 +681,7 @@
 "插件状态" = "Plugin Status";
 "插件状态更新失败，请重试。" = "Failed to update plugin state. Please try again.";
 "插件能力声明存在重复项。" = "Manifest contains duplicate capability declarations.";
+"插件解锁码 SHA-256 哈希格式无效。" = "Invalid plugin unlock code SHA-256 hash format.";
 "插件设置" = "Plugin Settings";
 "插件设置字段类型不受支持。" = "Unsupported plugin setting field type.";
 "插件设置字段缺少显示标签。" = "Plugin setting field is missing a display label.";
@@ -754,6 +760,7 @@
 "暂存文件发生变化。点击重试，将重新读取照片并核对内容。" = "The temporary file has changed. Tap Retry to read the photo again and check its contents.";
 "暂存资源" = "Temporary files";
 "暂无失败记录。" = "No failed items.";
+"暂无已安装插件" = "No installed plugins";
 "暂无日志" = "No retained logs";
 "暂无符合条件的任务" = "No matching tasks";
 "暂时无法分享" = "Unable to share";
@@ -1117,6 +1124,8 @@
 "覆盖日期按现存日志文件计算，事件范围以导出为准。" = "Coverage dates come from retained log files. The export records the actual event range.";
 "视频" = "Videos";
 "解析插件包失败，请检查文件是否为有效的 ZIP 插件包。" = "Failed to parse plugin package. Check that the file is a valid ZIP plugin archive.";
+"解锁" = "Unlock";
+"解锁隐藏插件" = "Unlock Hidden Plugin";
 "计算中…" = "Calculating…";
 "计配额原画质" = "Original quality · uses quota";
 "订阅" = "Subscription";
@@ -1140,6 +1149,7 @@
 "识别结果" = "Detected format";
 "诊断" = "Diagnostics";
 "诊断文件" = "Diagnostic file";
+"该插件不支持重新隐藏。" = "This plugin cannot be hidden again.";
 "该插件已安装，请先卸载旧版本后再导入。" = "This plugin is already installed. Uninstall the existing version before importing.";
 "该插件已被安全策略禁用。" = "This plugin is blocked by security policy.";
 "该插件需要更高的宿主 API 版本，当前移动端版本不兼容。" = "This plugin requires a newer host API version that is incompatible with this mobile app.";
@@ -1177,6 +1187,7 @@
 "请等待当前检查或设置更新结束。" = "Wait for the current check or settings update to finish.";
 "请等待照片核验或清理完成后连接账号。" = "Wait for photo checking or cleanup before connecting an account.";
 "请输入 1–90 的整数。" = "Enter a whole number from 1 to 90.";
+"请输入 8 位字母数字兑换码（含 4–6 位数字）。" = "Enter an 8-character alphanumeric redeem code (with 4–6 digits).";
 "请输入密码。" = "Please enter your password.";
 "请输入有效的 HTTP 或 HTTPS 订阅链接。" = "Enter a valid HTTP or HTTPS subscription URL.";
 "请输入有效的 HTTPS 订阅链接。" = "Enter a valid HTTPS subscription URL.";
@@ -1212,6 +1223,7 @@
 "跳过原件访问与大小检查" = "Original access and size checks skipped";
 "跳过最新云端状态检查" = "Latest cloud status check skipped";
 "身份未绑定" = "Identity Unbound";
+"输入兑换码" = "Enter Redeem Code";
 "输入密码重新登录" = "Enter password to sign in again";
 "输入：我已了解风险" = "Enter: I understand the risk";
 "运行中" = "Running";
@@ -1302,6 +1314,9 @@
 "重新测速：{0}" = "Retest: {0}";
 "重新登录" = "Sign In Again";
 "重新读取原件并查重" = "Read original and check backup again";
+"重新隐藏" = "Hide Again";
+"重新隐藏失败，请重试。" = "Failed to hide plugin again. Please try again.";
+"重新隐藏此插件？" = "Hide this plugin again?";
 "重置当前账号的备份、网络和清理偏好。自动备份将关闭，范围需要重新确认。账号、照片、历史任务、语言及外观会保留，不会重新上传照片。" = "Reset backup, connection, and cleanup preferences for this account. Automatic backup turns off and the scope needs confirmation. Accounts, photos, existing tasks, language, and appearance are kept. Photos will not be uploaded again.";
 "重置当前账号的备份和网络偏好。自动备份将关闭，范围需要重新确认。账号、照片、历史任务、语言及外观会保留，不会重新上传照片。" = "Reset this account's backup and network preferences. Automatic backup will turn off and the scope will need confirmation. Accounts, photos, existing jobs, language and appearance are kept. Photos will not be uploaded again.";
 "重试" = "Retry";
@@ -1313,7 +1328,9 @@
 "错误码" = "Error code";
 "镜头" = "Lens";
 "降低核验强度" = "Reduce verification";
+"隐藏后需重新输入兑换码才能在插件中心显示。" = "Once hidden, you will need to enter the redeem code again to show it in Plugin Center.";
 "隐藏密文" = "Hide secret";
+"隐藏插件缺少有效的解锁码 SHA-256 哈希。" = "Hidden plugin is missing a valid unlock code SHA-256 hash.";
 "需处理" = "Needs attention";
 "需要处理" = "Needs attention";
 "需要重新登录 Google，或服务端要求额外验证。" = "Sign in to Google again. Additional verification may be required.";
