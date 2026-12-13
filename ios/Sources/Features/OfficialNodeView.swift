@@ -69,7 +69,7 @@ struct OfficialNodeView: View {
             .accessibilityIdentifier("officialNode.mode")
         }
 
-        Section(mode == .register ? L10n.text("注册官方节点账号") : L10n.text("登录官方节点账号")) {
+        Section(header: Text(mode == .register ? L10n.text("注册官方节点账号") : L10n.text("登录官方节点账号"))) {
             TextField(L10n.text("用户名"), text: $username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -173,7 +173,7 @@ struct OfficialNodeView: View {
             }
         }
 
-        Section(L10n.text("节点状态")) {
+        Section(header: Text(L10n.text("节点状态"))) {
             LabeledContent(L10n.text("当前节点"), value: officialNode.displayName)
                 .accessibilityIdentifier("officialNode.displayName")
             LabeledContent(L10n.text("账号"), value: officialNode.username)
@@ -192,7 +192,7 @@ struct OfficialNodeView: View {
             }
         }
 
-        Section(L10n.text("配额与有效期")) {
+        Section(header: Text(L10n.text("配额与有效期"))) {
             if let usage = officialNode.usage {
                 if usage.isUnlimitedQuota {
                     LabeledContent(L10n.text("已用流量"), value: formatBytes(usage.used))
