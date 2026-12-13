@@ -78,12 +78,23 @@ object LivePhotoPairing {
     fun logical(all:List<MediaEntry>)=all.filter{!it.video||findPhotoPartner(it,all)==null}
     fun folders(media:MediaEntry,all:List<MediaEntry>):Set<String> = setOfNotNull(media.folderKey,
         (if(media.video)findPhotoPartner(media,all) else findPair(media,all))?.folderKey)
-    fun backed(media:MediaEntry,all:List<MediaEntry>,records:Map<String,BackupRecord>,quality:String?=null):Boolean {
+    fun backed(
+        media:MediaEntry,
+        all:List<MediaEntry>,
+        records:Map<String,BackupRecord>,
+        quality:String?=null,
+        matchMode:String=BackupPolicy.MODE_RELAXED,
+        mediaPolicy:String?=null
+    ):Boolean {
         val own=records[media.id]
-        if(!BackupPolicy.matches(media,own,quality))return false
+        if(!BackupPolicy.matches(media,own,quality,matchMode,mediaPolicy))return false
         val partner=if(media.video)findPhotoPartner(media,all) else findPair(media,all)
-        return partner==null||BackupPolicy.matches(partner,records[partner.id],quality)&&own?.remoteKey==records[partner.id]?.remoteKey
+        return partner==null||BackupPolicy.matches(partner,records[partner.id],quality,matchMode,mediaPolicy)&&own?.remoteKey==records[partner.id]?.remoteKey
     }
+    fun backed(media:MediaEntry,all:List<MediaEntry>,records:Map<String,BackupRecord>,settings:HarborSettings):Boolean =
+        backed(media,all,records,settings.quality,settings.backedUpMatchMode,BackupPolicy.mediaPolicy(settings))
+    fun scopedBackedUpCount(scope:List<MediaEntry>,all:List<MediaEntry>,records:Map<String,BackupRecord>,settings:HarborSettings):Int =
+        scope.count{backed(it,all,records,settings)}
 
     /**
      * Groups [media] as a Live Photo when it qualifies, or null when it is

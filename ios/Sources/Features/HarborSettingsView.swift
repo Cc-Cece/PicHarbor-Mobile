@@ -91,6 +91,17 @@ struct AdvancedBackupChecksView: View {
     var body: some View {
         Form {
             Section {
+                Picker(L10n.text("已备份判定模式"), selection: Binding(get: { model.settings.effectiveBackedUpMatchMode }, set: { value in
+                    model.settings.backedUpMatchMode = value; Task { await model.saveSettings() }
+                })) {
+                    ForEach(BackedUpMatchMode.allCases) { Text($0.title).tag($0) }
+                }.pickerStyle(.menu).accessibilityIdentifier("backup.matchMode")
+            } header: {
+                Text(L10n.text("已备份判定"))
+            } footer: {
+                Text(L10n.text("宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。"))
+            }
+            Section {
                 Toggle(L10n.text("等待云端完成动态处理"), isOn: Binding(get: { model.settings.requiresStrictConfirmation }, set: { value in
                     model.settings.strictLiveConfirmation = value; Task { await model.saveSettings() }
                 })).accessibilityIdentifier("backup.strict")

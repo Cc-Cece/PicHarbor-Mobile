@@ -108,10 +108,13 @@ final class QueueScalingTests: XCTestCase {
         let editedCandidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-2", settings: policy)
         XCTAssertEqual(index.evaluate(editedCandidate, origin: .manual), .accept)
 
-        // 3. Policy changed -> accepted
+        // 3. Policy changed -> skipped in default relaxed mode, accepted in strict mode
         policy.quality = .saver
         let newPolicyCandidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "rev-1", settings: policy)
-        XCTAssertEqual(index.evaluate(newPolicyCandidate, origin: .manual), .accept)
+        XCTAssertEqual(index.evaluate(newPolicyCandidate, origin: .manual), .skippedBackedUp)
+        var strictIndex = QueueAdmissionIndex(matchMode: .strict)
+        strictIndex.remember(completed, account: "acct-1", origin: .manual)
+        XCTAssertEqual(strictIndex.evaluate(newPolicyCandidate, origin: .manual), .accept)
 
         // 4. Failed & cancelled jobs are not in backedUp -> accepted for retry
         let retryFailed = BackupJob(account: "acct-1", assetID: "asset-failed", assetRevision: "rev-1", settings: BackupSettings())
@@ -128,6 +131,115 @@ final class QueueScalingTests: XCTestCase {
         // 6. Account switch invalidates mark
         let otherAccount = BackupJob(account: "acct-2", assetID: "asset-1", assetRevision: "rev-1", settings: BackupSettings())
         XCTAssertEqual(index2.evaluate(otherAccount, origin: .manual), .accept)
+    }
+
+    func testBackedUpMatchModeDefaultsRelaxedAndLegacyDecodesRelaxed() throws {
+        let fresh = BackupSettings()
+        XCTAssertNil(fresh.backedUpMatchMode)
+        XCTAssertEqual(fresh.effectiveBackedUpMatchMode, .relaxed)
+        XCTAssertEqual(QueueAdmissionIndex().matchMode, .relaxed)
+
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(fresh)) as? [String: Any])
+        json.removeValue(forKey: "backedUpMatchMode")
+        let decoded = try JSONDecoder().decode(BackupSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(decoded.backedUpMatchMode)
+        XCTAssertEqual(decoded.effectiveBackedUpMatchMode, .relaxed)
+    }
+
+    func testModificationDateDriftDoesNotReuploadButRealEditDoes() {
+        let originalPolicy = BackupSettings()
+        let baseRev = "1700000000.0:4032:3024:0.0:8"
+        let driftedRev = "1700099999.0:4032:3024:0.0:8"
+        let editedRev = "1700099999.0:3000:2000:0.0:8"
+        let mark = CompletedMark(
+            account: "acct-1",
+            assetID: "asset-1",
+            assetRevision: baseRev,
+            mediaPolicy: originalPolicy.mediaPolicy,
+            remoteKey: "rk-1",
+            skippedExisting: false,
+            liveWarning: false,
+            completedAt: Date()
+        )
+
+        for mode in BackedUpMatchMode.allCases {
+            for origin in BackupOrigin.allCases {
+                var index = QueueAdmissionIndex.make(marks: [mark], jobs: [], account: "acct-1", origin: origin, matchMode: mode)
+                let drifted = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: driftedRev, settings: originalPolicy)
+                XCTAssertEqual(index.evaluate(drifted, origin: origin), .skippedBackedUp, "iCloud modificationDate drift must not re-upload in \(mode)/\(origin)")
+
+                let edited = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: editedRev, settings: originalPolicy)
+                XCTAssertEqual(index.evaluate(edited, origin: origin), .accept, "Genuine dimension/duration edit must re-upload in \(mode)/\(origin)")
+            }
+        }
+    }
+
+    func testMediaPolicyChangeSkipsInRelaxedAndReuploadsInStrictForManualAndAutomatic() {
+        let oldSettings = BackupSettings()
+        var newSettings = BackupSettings()
+        newSettings.quality = .saver
+        newSettings.live = .motion
+        newSettings.edits = .current
+
+        var completed = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "1700000000.0:4032:3024:0.0:8", settings: oldSettings)
+        completed.state = .completed
+
+        for origin in BackupOrigin.allCases {
+            var relaxed = QueueAdmissionIndex.make(marks: [], jobs: [completed], account: "acct-1", origin: origin, matchMode: .relaxed)
+            let candidate = BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "1700000000.0:4032:3024:0.0:8", settings: newSettings)
+            XCTAssertEqual(relaxed.evaluate(candidate, origin: origin), .skippedBackedUp, "Relaxed mode must skip policy change for \(origin)")
+
+            var strict = QueueAdmissionIndex.make(marks: [], jobs: [completed], account: "acct-1", origin: origin, matchMode: .strict)
+            XCTAssertEqual(strict.evaluate(candidate, origin: origin), .accept, "Strict mode must re-upload on policy change for \(origin)")
+        }
+
+        XCTAssertEqual(
+            completed.discoveryKey(origin: .automatic, matchMode: .relaxed),
+            BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "1700099999.0:4032:3024:0.0:8", settings: newSettings).discoveryKey(origin: .automatic, matchMode: .relaxed)
+        )
+        XCTAssertNotEqual(
+            completed.discoveryKey(origin: .automatic, matchMode: .strict),
+            BackupJob(account: "acct-1", assetID: "asset-1", assetRevision: "1700099999.0:4032:3024:0.0:8", settings: newSettings).discoveryKey(origin: .automatic, matchMode: .strict)
+        )
+    }
+
+    func testDialogEstimateMatchesIncrementalExecutionInBothModes() {
+        let oldSettings = BackupSettings()
+        var currentSettings = BackupSettings()
+        currentSettings.quality = .quota
+
+        let markSamePolicy = CompletedMark(account: "acct-1", assetID: "a-same", assetRevision: "100.0:1000:1000:0.0:0", mediaPolicy: currentSettings.mediaPolicy, remoteKey: "rk-1", skippedExisting: false, liveWarning: false, completedAt: Date())
+        let markOldPolicy = CompletedMark(account: "acct-1", assetID: "a-old-policy", assetRevision: "100.0:1000:1000:0.0:0", mediaPolicy: oldSettings.mediaPolicy, remoteKey: "rk-2", skippedExisting: false, liveWarning: false, completedAt: Date())
+        let markDrifted = CompletedMark(account: "acct-1", assetID: "a-drifted", assetRevision: "100.0:2000:1500:0.0:0", mediaPolicy: currentSettings.mediaPolicy, remoteKey: "rk-3", skippedExisting: false, liveWarning: false, completedAt: Date())
+        let markEdited = CompletedMark(account: "acct-1", assetID: "a-edited", assetRevision: "100.0:2000:1500:0.0:0", mediaPolicy: currentSettings.mediaPolicy, remoteKey: "rk-4", skippedExisting: false, liveWarning: false, completedAt: Date())
+        var failedJob = BackupJob(account: "acct-1", assetID: "a-failed", assetRevision: "100.0:800:600:0.0:0", settings: currentSettings)
+        failedJob.state = .failed
+
+        let scopedAssets: [(assetID: String, assetRevision: String)] = [
+            ("a-same", "100.0:1000:1000:0.0:0"),
+            ("a-old-policy", "100.0:1000:1000:0.0:0"),
+            ("a-drifted", "999.0:2000:1500:0.0:0"),
+            ("a-edited", "999.0:1000:750:0.0:0"),
+            ("a-failed", "100.0:800:600:0.0:0"),
+            ("a-new", "100.0:500:500:0.0:0")
+        ]
+
+        let marks = [markSamePolicy, markOldPolicy, markDrifted, markEdited]
+        for (mode, expectedSkipped) in [(BackedUpMatchMode.relaxed, 3), (BackedUpMatchMode.strict, 2)] {
+            let estimateIndex = QueueAdmissionIndex.make(marks: marks, jobs: [failedJob], account: "acct-1", origin: .manual, matchMode: mode)
+            let estimatedSkipped = estimateIndex.backedUpCount(assets: scopedAssets, account: "acct-1", mediaPolicy: currentSettings.mediaPolicy)
+
+            var execIndex = QueueAdmissionIndex.make(marks: marks, jobs: [failedJob], account: "acct-1", origin: .manual, matchMode: mode)
+            var actualSkipped = 0
+            for entry in scopedAssets {
+                let job = BackupJob(account: "acct-1", assetID: entry.assetID, assetRevision: entry.assetRevision, settings: currentSettings)
+                if execIndex.evaluate(job, origin: .manual) == .skippedBackedUp {
+                    actualSkipped += 1
+                }
+            }
+            XCTAssertEqual(estimatedSkipped, expectedSkipped, "Unexpected estimate in \(mode)")
+            XCTAssertEqual(estimatedSkipped, actualSkipped, "Dialog estimate must equal incremental execution skip count in \(mode)")
+        }
     }
 
     func testRecoveryAcrossRestartAndAccountIsolation() throws {

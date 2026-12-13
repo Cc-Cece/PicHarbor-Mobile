@@ -1763,3 +1763,8 @@
 "重新隐藏此插件？"	"Hide this plugin again?"
 "隐藏后需重新输入兑换码才能在插件中心显示。"	"Once hidden, you will need to enter the redeem code again to show it in Plugin Center."
 "隐藏插件缺少有效的解锁码 SHA-256 哈希。"	"Hidden plugin is missing a valid unlock code SHA-256 hash."
+"已备份判定"	"Backed-Up Detection"
+"已备份判定模式"	"Backed-Up Match Mode"
+"宽松（默认）"	"Relaxed (Default)"
+"宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。"	"Relaxed: skips any photo whose content is unchanged if backed up under any policy. Strict: requires a backup under the current quality and policy; changing policy causes incremental and automatic backups to re-upload."
+"本地原图 {0} 项 · 将跳过已备份 {1} 项"	"Local originals: {0} · Skipping backed up: {1}"

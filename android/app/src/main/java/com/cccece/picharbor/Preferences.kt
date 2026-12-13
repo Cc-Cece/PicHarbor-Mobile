@@ -23,6 +23,7 @@ data class HarborSettings(
     /** Automatic is the missing-key default. Existing account choices and queued jobs are retained. */
     val livePhotoPairing:String="automatic",
     val editPolicy:String="current", val strictConfirmation:Boolean=false,
+    val backedUpMatchMode:String=BackupPolicy.MODE_RELAXED,
     val pipelineMode:String="automatic",val pipelineLimits:String="",val executionPolicy:String="",
     val archiveEnabled:Boolean=true, val archiveDays:Int=14, val language:String="system",
     val activitySource:String="all",val activityStatus:String="all",val activityGrouping:String="batch",val archiveSource:String="all",
@@ -54,6 +55,7 @@ class Preferences(private val context: Context) {
         livePhotoPairing=p[stringPreferencesKey("livePhotoPairing")]?.takeIf{it in setOf("automatic","original","stepwise","motion")}?:"automatic",
         editPolicy="current",
         strictConfirmation=p[booleanPreferencesKey("strictConfirmation")]?:false,
+        backedUpMatchMode=BackupPolicy.normalizeMatchMode(p[stringPreferencesKey("backedUpMatchMode")]),
         pipelineMode=p[stringPreferencesKey("pipelineMode")]?:"automatic",
         pipelineLimits=p[stringPreferencesKey("pipelineLimits")]?:"",
         executionPolicy=p[stringPreferencesKey("executionPolicy")]?:"",
@@ -84,7 +86,7 @@ class Preferences(private val context: Context) {
     suspend fun activateAccount(account:String) {
         context.harborPreferences.edit { p ->
             val booleans=mapOf("onboarded" to false,"auto" to false,"wifi" to true,"charging" to false,"videos" to true,"scheduled" to false,"restart" to true,"sameName" to false,"allFolders" to true,"strictConfirmation" to false)
-            val strings=mapOf("time" to "02:00","quality" to "original","albumMode" to "none","albumValue" to "","mobile" to "none","livePhotoPairing" to "automatic","editPolicy" to "both","pipelineMode" to "automatic","pipelineLimits" to "","executionPolicy" to "")
+            val strings=mapOf("time" to "02:00","quality" to "original","albumMode" to "none","albumValue" to "","mobile" to "none","livePhotoPairing" to "automatic","editPolicy" to "both","backedUpMatchMode" to BackupPolicy.MODE_RELAXED,"pipelineMode" to "automatic","pipelineLimits" to "","executionPolicy" to "")
             val integers=mapOf("concurrency" to 2,"timeout" to 60,"retries" to 3)
             val old=p[stringPreferencesKey("account")].orEmpty()
             if(old==account)return@edit
@@ -112,6 +114,7 @@ class Preferences(private val context: Context) {
             p[stringPreferencesKey("quality")]="original"
             p[stringPreferencesKey("livePhotoPairing")]="automatic"
             p[stringPreferencesKey("editPolicy")]="both"
+            p[stringPreferencesKey("backedUpMatchMode")]=BackupPolicy.MODE_RELAXED
             p[stringPreferencesKey("pipelineMode")]="automatic"
             p[stringPreferencesKey("pipelineLimits")]=""
             p[stringPreferencesKey("executionPolicy")]=""

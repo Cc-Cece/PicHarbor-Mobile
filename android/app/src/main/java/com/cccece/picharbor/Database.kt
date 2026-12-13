@@ -16,7 +16,7 @@ data class MediaEntry(
 data class BackupRecord(
     val account: String, val mediaId: String, val sha1: String, val sha256: String,
     val remoteKey: String, val size: Long, val modified: Long, val quality: String,
-    val origin: String, val verifiedAt: Long
+    val origin: String, val verifiedAt: Long, val mediaPolicy: String = ""
 )
 
 @Entity(tableName = "jobs", indices = [Index("account")])
@@ -120,10 +120,15 @@ interface HarborDao {
     suspend fun archiveEligible(account:String,cutoff:Long,now:Long)
 }
 
-@Database(entities = [MediaEntry::class, BackupRecord::class, BackupJob::class, BackupItem::class, CoreTaskSnapshot::class, SuppressedAsset::class], version = 10, exportSchema = true)
+@Database(entities = [MediaEntry::class, BackupRecord::class, BackupJob::class, BackupItem::class, CoreTaskSnapshot::class, SuppressedAsset::class], version = 11, exportSchema = true)
 abstract class HarborDatabase : RoomDatabase() {
     abstract fun dao(): HarborDao
     companion object {
+        val MIGRATION_10_11=object:androidx.room.migration.Migration(10,11) {
+            override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE backups ADD COLUMN mediaPolicy TEXT NOT NULL DEFAULT ''")
+            }
+        }
         val MIGRATION_9_10=object:androidx.room.migration.Migration(9,10) {
             override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE items ADD COLUMN livePlan TEXT NOT NULL DEFAULT ''")
@@ -199,13 +204,38 @@ abstract class HarborDatabase : RoomDatabase() {
                 db.execSQL("DROP TABLE IF EXISTS cleanups")
             }
         }
-        fun open(context: Context) = Room.databaseBuilder(context, HarborDatabase::class.java, "picharbor.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10).build()
+        fun open(context: Context) = Room.databaseBuilder(context, HarborDatabase::class.java, "picharbor.db").addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,MIGRATION_10_11).build()
     }
 }
 
 object BackupPolicy {
-    fun matches(media: MediaEntry, record: BackupRecord?, quality: String? = null) = record != null && record.remoteKey.isNotBlank() &&
-        record.size == media.size && record.modified == media.modified && record.sha256.isNotBlank() &&
-        (quality == null || record.quality.isBlank() || record.quality == quality)
+    const val MODE_RELAXED = "relaxed"
+    const val MODE_STRICT = "strict"
+
+    fun normalizeMatchMode(mode: String?): String =
+        if (mode == MODE_STRICT) MODE_STRICT else MODE_RELAXED
+
+    fun mediaPolicy(quality: String, liveStrategy: String, editPolicy: String): String =
+        "$quality:$liveStrategy:$editPolicy"
+
+    fun mediaPolicy(settings: HarborSettings): String =
+        mediaPolicy(settings.quality, settings.livePhotoPairing, settings.editPolicy)
+
+    fun matches(
+        media: MediaEntry,
+        record: BackupRecord?,
+        quality: String? = null,
+        matchMode: String = MODE_RELAXED,
+        mediaPolicy: String? = null
+    ): Boolean {
+        if (record == null || record.remoteKey.isBlank() || record.sha256.isBlank()) return false
+        // Content version check: size change indicates a real edit; modification timestamp drift alone does not re-upload.
+        if (record.size != media.size) return false
+        if (normalizeMatchMode(matchMode) == MODE_RELAXED) return true
+        if (!mediaPolicy.isNullOrBlank() && record.mediaPolicy.isNotBlank()) {
+            return record.mediaPolicy == mediaPolicy
+        }
+        return quality == null || record.quality.isBlank() || record.quality == quality
+    }
     val terminalItems = setOf("done", "exists", "filename_skipped", "failed", "cancelled")
 }

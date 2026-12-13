@@ -236,12 +236,16 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
             }
         }
     }
-    if(confirm)BackupConfirmation(vm,data,"备份已选项目",vm.selected.size,{confirm=false}){val selected=vm.selected.toList();confirm=false;vm.start(selected);vm.clearSelection()}
+    if(confirm)BackupConfirmation(vm,data,"备份已选项目",vm.selected.size,onDismiss={confirm=false}){val selected=vm.selected.toList();confirm=false;vm.start(selected);vm.clearSelection()}
 }
 
 @Composable
-fun BackupConfirmation(vm:HarborViewModel,data:HarborUiData,title:String,count:Int,onDismiss:()->Unit,onConfirm:()->Unit) {
-    AlertDialog(onDismissRequest=onDismiss,title={LText(title)},text={Column {LText("${count} 项");LText(qualityName(data.settings.quality));LText(livePhotoLabel(data.settings.livePhotoPairing))}},confirmButton={TextButton(onClick=onConfirm,enabled=!vm.busy){LText("开始备份")}},dismissButton={TextButton(onClick=onDismiss){LText("取消")}})
+fun BackupConfirmation(vm:HarborViewModel,data:HarborUiData,title:String,count:Int,skippedBackedUp:Int?=null,onDismiss:()->Unit,onConfirm:()->Unit) {
+    AlertDialog(onDismissRequest=onDismiss,title={LText(title)},text={Column {
+        if(skippedBackedUp!=null)LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项")
+        else LText("${count} 项")
+        LText(qualityName(data.settings.quality));LText(livePhotoLabel(data.settings.livePhotoPairing))
+    }},confirmButton={TextButton(onClick=onConfirm,enabled=!vm.busy){LText("开始备份")}},dismissButton={TextButton(onClick=onDismiss){LText("取消")}})
 }
 
 @Composable
@@ -284,7 +288,7 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
         }
         if(!vm.engineReady)Helper("应用初始化尚未完成。请检查运行环境后重试。")
     }
-    if(confirm)BackupConfirmation(vm,data,"开始增量备份",data.scope.size,{confirm=false}){confirm=false;vm.start()}
+    if(confirm)BackupConfirmation(vm,data,"开始增量备份",data.scope.size,skippedBackedUp=data.scopedBackedUpCount,onDismiss={confirm=false}){confirm=false;vm.start()}
     if(confirmFullBackup) {
         AlertDialog(
             onDismissRequest={confirmFullBackup=false},

@@ -372,6 +372,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     }
     fun setString(key:String,value:String)=action {
         graph.preferences.string(key,value);graph.scheduler.configure()
+        if (key == "backedUpMatchMode" && value == BackupPolicy.MODE_STRICT && settings.value.auto) graph.scheduler.checkSoon()
     }
     fun setInteger(key:String,value:Int)=action {graph.preferences.integer(key,value)}
     private suspend fun applyNetworkPolicy(value:String) {

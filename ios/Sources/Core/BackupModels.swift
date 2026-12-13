@@ -24,6 +24,16 @@ enum EditPolicy: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .both ? L10n.text("原始与编辑后均保留") : self == .original ? L10n.text("仅原始版本") : L10n.text("仅编辑后版本") }
 }
+enum BackedUpMatchMode: String, Codable, CaseIterable, Identifiable {
+    case relaxed, strict
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .relaxed: return L10n.text("宽松（默认）")
+        case .strict: return L10n.text("严格")
+        }
+    }
+}
 struct BackupSettings: Codable, Equatable {
     var quality: UploadQuality = .original
     var live: LiveStrategy = .automatic
@@ -38,6 +48,7 @@ struct BackupSettings: Codable, Equatable {
     var selectedAlbums: [String] = []
     var appearance = "system"
     var strictLiveConfirmation: Bool?
+    var backedUpMatchMode: BackedUpMatchMode?
     // Legacy cleanup preferences (`cloudState`, `originalAccess`,
     // `allowUnverifiedLiveCleanup`) were removed in the stage-2
     // unification pass: PicHarbor no longer scans or deletes local
@@ -45,6 +56,7 @@ struct BackupSettings: Codable, Equatable {
     // unvalidated Live Photos are kept by default. Old stored settings
     // still decode — JSONDecoder ignores the removed keys.
     var requiresStrictConfirmation: Bool { strictLiveConfirmation ?? false }
+    var effectiveBackedUpMatchMode: BackedUpMatchMode { backedUpMatchMode ?? .relaxed }
     // Scheduling/network/cleanup preferences do not change the encoded media identity.
     var mediaPolicy: String { "\(quality.rawValue):\(live.rawValue):\(edits.rawValue):mux1" }
     func restoringDefaults() -> BackupSettings {
@@ -134,7 +146,7 @@ struct CompletedAssetIndex {
     private var assetIDs = Set<String>()
     private(set) var account = ""
     private(set) var revision = 0
-    private static func stableRevision(_ rev: String) -> String {
+    static func stableRevision(_ rev: String) -> String {
         // PhotoLibrary.stamp format is "<modTimestamp>:<width>:<height>:<duration>:<subtypes>".
         // Strip leading modificationDate so pure iCloud metadata refreshes don't re-enqueue completed assets.
         guard let idx = rev.firstIndex(of: ":") else { return rev }
@@ -360,8 +372,14 @@ struct BackupJob: Codable, Identifiable {
     // enough to show the official-cleanup guidance; nil = unknown / pre-core job.
     var cleanupEligible: Bool?
     var dedupKey: String { "\(account)|\(assetID)|\(assetRevision)|\(settings.mediaPolicy)" }
-    func discoveryKey(origin: BackupOrigin) -> String {
-        origin == .automatic ? "\(account)|\(assetID)|\(assetRevision)" : dedupKey
+    func discoveryKey(origin: BackupOrigin, matchMode: BackedUpMatchMode = .relaxed) -> String {
+        let stable = CompletedAssetIndex.stableRevision(assetRevision)
+        switch (origin, matchMode) {
+        case (.automatic, .relaxed):
+            return "\(account)|\(assetID)|\(stable)"
+        case (.automatic, .strict), (.manual, _):
+            return "\(account)|\(assetID)|\(stable)|\(settings.mediaPolicy)"
+        }
     }
     var unfinished: Bool { state != .completed && activityHidden != true }
     var skippedExisting: Bool { state == .completed && standardConfirmationPassed && resources.allSatisfy { $0.reused == true } }

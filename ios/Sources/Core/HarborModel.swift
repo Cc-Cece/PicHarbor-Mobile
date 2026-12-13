@@ -537,17 +537,18 @@ final class HarborModel: ObservableObject {
     }
     func scopedBackedUpCount(_ assets: [PHAsset]) -> Int {
         guard !account.isEmpty else { return 0 }
-        let policy = settings.mediaPolicy
-        var backed = Set(completedMarks.values.filter { $0.account == account }.map(\.dedupKey))
-        for job in jobs where job.account == account && job.state == .completed {
-            backed.insert(job.dedupKey)
-        }
-        var count = 0
-        for asset in assets {
-            let key = "\(account)|\(asset.localIdentifier)|\(PhotoLibrary.stamp(asset))|\(policy)"
-            if backed.contains(key) { count += 1 }
-        }
-        return count
+        let admission = QueueAdmissionIndex.make(
+            marks: completedMarks.values,
+            jobs: jobs,
+            account: account,
+            origin: .manual,
+            matchMode: settings.effectiveBackedUpMatchMode
+        )
+        return admission.backedUpCount(
+            assets: assets.map { (assetID: $0.localIdentifier, assetRevision: PhotoLibrary.stamp($0)) },
+            account: account,
+            mediaPolicy: settings.mediaPolicy
+        )
     }
     private func refreshCompletedMarkRemoteKey(for job: BackupJob, remoteKey: String) async {
         guard !remoteKey.isEmpty, let store, var mark = completedMarks[job.dedupKey], mark.remoteKey != remoteKey else { return }
@@ -713,9 +714,9 @@ final class HarborModel: ObservableObject {
             }
         }
         let membership = snapshot.syncAlbums ? await library.membershipsAsync(for: Set(assets.map(\.localIdentifier))) : [:]
-        var admission = QueueAdmissionIndex()
+        var admission = QueueAdmissionIndex(matchMode: snapshot.effectiveBackedUpMatchMode)
         for mark in completedMarks.values where mark.account == targetAccount {
-            admission.rememberBackedUp(dedupKey: mark.dedupKey)
+            admission.rememberBackedUp(mark)
         }
         for (offset, existing) in jobs.enumerated() {
             admission.remember(existing, account: targetAccount, origin: origin)
@@ -829,11 +830,16 @@ final class HarborModel: ObservableObject {
         let targetAccount = account
         let policy = settings.mediaPolicy
         let scoped = library.scope(settings)
-        var backed = Set(completedMarks.values.filter { $0.account == targetAccount }.map(\.dedupKey))
-        for job in jobs where job.account == targetAccount && job.state == .completed { backed.insert(job.dedupKey) }
+        let admission = QueueAdmissionIndex.make(
+            marks: completedMarks.values,
+            jobs: jobs,
+            account: targetAccount,
+            origin: .manual,
+            matchMode: settings.effectiveBackedUpMatchMode
+        )
         let candidates = scoped.compactMap { asset -> (asset: PHAsset, revision: String)? in
             let rev = PhotoLibrary.stamp(asset)
-            return backed.contains("\(targetAccount)|\(asset.localIdentifier)|\(rev)|\(policy)") ? nil : (asset, rev)
+            return admission.isBackedUp(account: targetAccount, assetID: asset.localIdentifier, assetRevision: rev, mediaPolicy: policy) ? nil : (asset, rev)
         }
         guard !candidates.isEmpty else {
             notice = L10n.text("当前范围没有待认领的本地照片。")

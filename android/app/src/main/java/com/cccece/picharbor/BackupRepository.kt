@@ -206,7 +206,7 @@ class BackupRepository(private val graph:AppGraph) {
             }
             if(automatic && graph.dao.suppressed(settings.account,media.id,media.modified)>0)continue
             val partner=if(!media.video)LivePhotoPairing.findPair(media,allMedia) else null
-            if(BackupEnqueuePolicy.shouldSkipBackedUp(LivePhotoPairing.backed(media,allMedia,known,settings.quality), full)) { skippedBackedUp++; continue }
+            if(BackupEnqueuePolicy.shouldSkipBackedUp(LivePhotoPairing.backed(media,allMedia,known,settings), full)) { skippedBackedUp++; continue }
             if(!settings.includes(media)&&!(partner!=null&&!media.video&&settings.includesFolder(partner)))continue
             when(val decision=ScopePolicy.evaluate(graph.harborCore,settings,media,partner)) {
                 ScopePolicy.ScopeDecision.Included, is ScopePolicy.ScopeDecision.LocalFallback -> {
@@ -404,15 +404,17 @@ class BackupRepository(private val graph:AppGraph) {
             val state=task.optString("state")
             if(state in setOf("done","cancelled"))clearTaskArtifacts(task.optString("task_id"))
             val item=graph.dao.item(task.optString("task_id"))
-            if(item!=null && graph.dao.job(item.jobId)?.state!="ended") {
+            val parentJob=item?.let{graph.dao.job(it.jobId)}
+            if(item!=null && parentJob?.state!="ended") {
                 if(state=="cancelled")graph.dao.putItem(item.copy(state="cancelled"))
                 if(state=="paused")graph.dao.putItem(item.copy(state="paused"))
                 if(state=="done") {
                     val asset=task.optJSONObject("asset")
                     val key=task.optString("remote_key").takeUnless{it=="null"}.orEmpty().ifBlank{item.remoteKey}
                     val media=graph.dao.media(item.mediaId)
+                    val policy=parentJob?.let{BackupPolicy.mediaPolicy(it.quality,it.liveStrategy,it.editPolicy)}.orEmpty()
                     if(asset!=null&&key.isNotBlank()&&media!=null)graph.database.withTransaction {
-                        graph.dao.putBackup(BackupRecord(item.account,item.mediaId,asset.getString("sha1"),asset.getString("sha256"),key,asset.getLong("size"),item.modified,"unknown","recovered",System.currentTimeMillis()))
+                        graph.dao.putBackup(BackupRecord(item.account,item.mediaId,asset.getString("sha1"),asset.getString("sha256"),key,asset.getLong("size"),item.modified,"unknown","recovered",System.currentTimeMillis(),policy))
                         graph.dao.putItem(item.copy(state="done",remoteKey=key))
                     }
                 }
@@ -731,7 +733,7 @@ class BackupRepository(private val graph:AppGraph) {
             graph.database.withTransaction {
                 for((entry,role) in listOf(group.photo to "photo",video to "video")) {
                     val value=result.getJSONObject(role)
-                    graph.dao.putBackup(BackupRecord(job.account,entry.id,value.getString("sha1"),value.getString("sha256"),key,value.getLong("size"),entry.modified,job.quality,"paired",System.currentTimeMillis()))
+                    graph.dao.putBackup(BackupRecord(job.account,entry.id,value.getString("sha1"),value.getString("sha256"),key,value.getLong("size"),entry.modified,job.quality,"paired",System.currentTimeMillis(),BackupPolicy.mediaPolicy(job.quality,job.liveStrategy,job.editPolicy)))
                 }
                 graph.dao.putItem(item.copy(state=if(dynamicPending)"waiting_confirmation" else if(albumPending)"album_pending" else "done",error=if(dynamicPending)"REMOTE_MOTION_PENDING" else result.optString("error"),remoteKey=key,sha1=photo.sha1,sha256=photo.sha256,origin="paired",attempt=item.attempt+1))
             }
@@ -820,7 +822,7 @@ class BackupRepository(private val graph:AppGraph) {
                 }
                 advance(graph.harborCore.transition(coreTask!!,"confirming",remoteKey=ready.remoteKey,cloudConfirmed=true))
                 latest=latest.copy(remoteKey=ready.remoteKey,origin="content_exists")
-                graph.dao.putBackup(BackupRecord(job.account,media.id,ready.sha1,ready.sha256,ready.remoteKey,ready.size,media.modified,"unknown","content_exists",System.currentTimeMillis()))
+                graph.dao.putBackup(BackupRecord(job.account,media.id,ready.sha1,ready.sha256,ready.remoteKey,ready.size,media.modified,"unknown","content_exists",System.currentTimeMillis(),BackupPolicy.mediaPolicy(job.quality,job.liveStrategy,job.editPolicy)))
                 if(!syncConfirmedAlbum(job,latest,media,ready.remoteKey,cancelled))return true
                 if(mediaKind=="motion_photo"&&job.strictConfirmation) {
                     graph.dao.putItem(latest.copy(state="waiting_confirmation",error="REMOTE_MOTION_PENDING"))
@@ -855,7 +857,7 @@ class BackupRepository(private val graph:AppGraph) {
                 val hitKey=prepared.optString("remote_key")
                 if(hitKey.isNotEmpty()) {
                     advance(graph.harborCore.transition(coreTask!!,HarborCoreState.DEDUP_HIT,remoteKey=hitKey))
-                    val record=BackupRecord(job.account,media.id,ready.sha1,ready.sha256,hitKey,ready.size,media.modified,"unknown","content_exists",System.currentTimeMillis())
+                    val record=BackupRecord(job.account,media.id,ready.sha1,ready.sha256,hitKey,ready.size,media.modified,"unknown","content_exists",System.currentTimeMillis(),BackupPolicy.mediaPolicy(job.quality,job.liveStrategy,job.editPolicy))
                     graph.dao.putBackup(record)
                     latest=latest.copy(remoteKey=hitKey,origin="content_exists")
                     if(!syncConfirmedAlbum(job,latest,media,hitKey,cancelled))return true
@@ -1074,7 +1076,7 @@ class BackupRepository(private val graph:AppGraph) {
         val key=data.optString("remote_key")
         if(key.isEmpty())return item
         val origin=data.optString("origin")
-        val record=BackupRecord(job.account,media.id,data.getString("sha1"),data.getString("sha256"),key,data.getLong("size"),media.modified,if(origin=="content_exists")"unknown" else job.quality,origin,System.currentTimeMillis())
+        val record=BackupRecord(job.account,media.id,data.getString("sha1"),data.getString("sha256"),key,data.getLong("size"),media.modified,if(origin=="content_exists")"unknown" else job.quality,origin,System.currentTimeMillis(),BackupPolicy.mediaPolicy(job.quality,job.liveStrategy,job.editPolicy))
         graph.dao.putBackup(record)
         val updated=item.copy(state="finalizing_album",remoteKey=key,sha1=record.sha1,sha256=record.sha256,origin=record.origin)
         graph.dao.putItem(updated)

@@ -43,6 +43,14 @@ object ActivityPresentation {
 @Composable
 fun ConfirmationSettingsScreen(vm:HarborViewModel,data:HarborUiData) {
     ProductPage("高级备份检查",vm) {
+        ProductSection("已备份判定", footer="宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。") {
+            ProductPicker(
+                "已备份判定模式",
+                data.settings.backedUpMatchMode,
+                listOf(BackupPolicy.MODE_RELAXED to "宽松（默认）", BackupPolicy.MODE_STRICT to "严格"),
+                enabled=!vm.busy
+            ) { vm.setString("backedUpMatchMode", it) }
+        }
         ProductSection(footer="默认关闭。开启后，已保存的内容仍会显示已备份，任务会继续等待动态处理，不会重新上传。") {
             ToggleRow("等待云端完成动态处理","",data.settings.strictConfirmation,enabled=!vm.busy){vm.setBoolean("strictConfirmation",it)}
         }

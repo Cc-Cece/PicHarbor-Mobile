@@ -58,31 +58,116 @@ enum QueueAdmissionDecision: Equatable { case accept, skippedBackedUp, skippedDu
 
 /// Admission uses sets rather than scanning the persisted queue for each asset.
 struct QueueAdmissionIndex {
+    let matchMode: BackedUpMatchMode
     private var known = Set<String>(), active = Set<String>(), preparing = Set<String>()
-    /// Confirmed completed marks only (key = account|assetID|assetRevision|mediaPolicy).
+    /// Confirmed completed marks only, keyed by `backedUpKey(..., mode: matchMode)`.
     /// Failed and cancelled jobs are excluded so manual/incremental runs can retry them.
     private var backedUp = Set<String>()
+
+    init(matchMode: BackedUpMatchMode = .relaxed) {
+        self.matchMode = matchMode
+    }
+
+    static func backedUpKey(
+        account: String,
+        assetID: String,
+        assetRevision: String,
+        mediaPolicy: String,
+        mode: BackedUpMatchMode
+    ) -> String {
+        let stable = CompletedAssetIndex.stableRevision(assetRevision)
+        switch mode {
+        case .relaxed:
+            return "\(account)|\(assetID)|\(stable)"
+        case .strict:
+            return "\(account)|\(assetID)|\(stable)|\(mediaPolicy)"
+        }
+    }
+
+    static func make(
+        marks: some Sequence<CompletedMark>,
+        jobs: some Sequence<BackupJob>,
+        account: String,
+        origin: BackupOrigin,
+        matchMode: BackedUpMatchMode
+    ) -> QueueAdmissionIndex {
+        var index = QueueAdmissionIndex(matchMode: matchMode)
+        for mark in marks where mark.account == account {
+            index.rememberBackedUp(mark)
+        }
+        for job in jobs {
+            index.remember(job, account: account, origin: origin)
+        }
+        return index
+    }
+
     mutating func remember(_ job: BackupJob, account: String, origin: BackupOrigin) {
-        if job.state == .completed { backedUp.insert(job.dedupKey) }
-        if job.state != .cancelled || (origin == .automatic && job.activityHidden == true) { known.insert(job.discoveryKey(origin: origin)) }
+        if job.state == .completed {
+            backedUp.insert(Self.backedUpKey(
+                account: job.account,
+                assetID: job.assetID,
+                assetRevision: job.assetRevision,
+                mediaPolicy: job.settings.mediaPolicy,
+                mode: matchMode
+            ))
+        }
+        if job.state != .cancelled || (origin == .automatic && job.activityHidden == true) {
+            known.insert(job.discoveryKey(origin: origin, matchMode: matchMode))
+        }
         if job.state.active || job.state == .queued || job.state == .paused { active.insert(job.dedupKey) }
         if job.account == account && job.canRefreshSource && [.queued, .preparing, .waiting, .paused].contains(job.state) {
             preparing.insert(job.assetID + "|" + job.settings.mediaPolicy)
         }
     }
-    mutating func rememberBackedUp(dedupKey: String) {
-        backedUp.insert(dedupKey)
+
+    mutating func rememberBackedUp(_ mark: CompletedMark) {
+        backedUp.insert(Self.backedUpKey(
+            account: mark.account,
+            assetID: mark.assetID,
+            assetRevision: mark.assetRevision,
+            mediaPolicy: mark.mediaPolicy,
+            mode: matchMode
+        ))
     }
+
     func isBackedUp(account: String, assetID: String, assetRevision: String, mediaPolicy: String) -> Bool {
-        backedUp.contains("\(account)|\(assetID)|\(assetRevision)|\(mediaPolicy)")
+        backedUp.contains(Self.backedUpKey(
+            account: account,
+            assetID: assetID,
+            assetRevision: assetRevision,
+            mediaPolicy: mediaPolicy,
+            mode: matchMode
+        ))
     }
+
+    func backedUpCount(
+        assets: [(assetID: String, assetRevision: String)],
+        account: String,
+        mediaPolicy: String
+    ) -> Int {
+        guard !account.isEmpty else { return 0 }
+        var count = 0
+        for asset in assets {
+            if isBackedUp(account: account, assetID: asset.assetID, assetRevision: asset.assetRevision, mediaPolicy: mediaPolicy) {
+                count += 1
+            }
+        }
+        return count
+    }
+
     mutating func evaluate(_ job: BackupJob, origin: BackupOrigin, force: Bool = false, recreate: Bool = false) -> QueueAdmissionDecision {
-        if !force && !recreate && backedUp.contains(job.dedupKey) { return .skippedBackedUp }
+        if !force && !recreate && isBackedUp(
+            account: job.account,
+            assetID: job.assetID,
+            assetRevision: job.assetRevision,
+            mediaPolicy: job.settings.mediaPolicy
+        ) { return .skippedBackedUp }
         let preparation = job.assetID + "|" + job.settings.mediaPolicy
+        let discovery = job.discoveryKey(origin: origin, matchMode: matchMode)
         guard !preparing.contains(preparation),
-              !(origin == .automatic && !force && !recreate && known.contains(job.discoveryKey(origin: origin))),
+              !(origin == .automatic && !force && !recreate && known.contains(discovery)),
               !active.contains(job.dedupKey) else { return .skippedDuplicate }
-        known.insert(job.discoveryKey(origin: origin)); active.insert(job.dedupKey); preparing.insert(preparation)
+        known.insert(discovery); active.insert(job.dedupKey); preparing.insert(preparation)
         return .accept
     }
     mutating func accept(_ job: BackupJob, origin: BackupOrigin, force: Bool = false, recreate: Bool = false) -> Bool {

@@ -68,7 +68,8 @@ data class HarborUiData(val settings:HarborSettings,val media:List<MediaEntry>,v
     val backupMap:Map<String,BackupRecord> = backups.filter{it.account==settings.account}.associateBy{it.mediaId},
     val itemMap:Map<String,BackupItem> = items.filter{it.account==settings.account}.asReversed().associateBy{it.mediaId},
     val scope:List<MediaEntry> = logicalMedia.filter{settings.includes(it)||!it.video&&LivePhotoPairing.findPair(it,media)?.let{pair->settings.includesFolder(pair)}==true},
-    val pending:List<MediaEntry> = scope.filterNot{LivePhotoPairing.backed(it,media,backupMap)},
+    val scopedBackedUpCount:Int = LivePhotoPairing.scopedBackedUpCount(scope,media,backupMap,settings),
+    val pending:List<MediaEntry> = scope.filterNot{LivePhotoPairing.backed(it,media,backupMap,settings)},
     val doneCount:Int = logicalMedia.count{LivePhotoPairing.backed(it,media,backupMap)},val statistics:List<JobStatistics> = emptyList()) {
     val statisticsMap=statistics.associateBy{it.jobId}
     val attentionItems=itemMap.values.filter{it.state in setOf("failed","album_pending")}.sortedBy{it.name}
