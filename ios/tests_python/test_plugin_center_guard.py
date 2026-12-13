@@ -29,13 +29,15 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
         proxy_prefs = self._read("Sources/Features/ProxyPreferencesView.swift")
         self.assertNotIn("OfficialNodeView()", proxy_prefs)
 
-    def test_official_node_appears_as_preregistered_plugin_with_explicit_privileges(self):
+    def test_official_node_appears_as_preregistered_plugin_with_concise_about_entry(self):
         fw = self._read("Sources/Core/PluginFramework.swift")
         view = self._read("Sources/Features/PluginCenterView.swift")
 
         self.assertIn('static let officialNodePluginID = "picharbor.official.node"', fw)
         self.assertIn("static func officialNodeManifest() -> ModuleManifest", fw)
         self.assertIn("var result: [PluginSnapshot] = [buildOfficialNodeSnapshot()]", fw)
+        self.assertIn('case official: return L10n.text("官方插件")', fw)
+        self.assertIn('case thirdParty: return L10n.text("第三方插件")', fw)
         for privilege_id in (
             "host.proxy.managed_profile",
             "host.credentials.secure_token",
@@ -46,8 +48,68 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
 
         self.assertIn("if plugin.isOfficialNode", view)
         self.assertIn("OfficialNodeView {", view)
-        self.assertIn('L10n.text("官方插件内部能力特权")', view)
-        self.assertIn('L10n.text("官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。")', view)
+        self.assertIn("aboutEntrySection(plugin)", view)
+        self.assertIn("PluginAboutView(plugin: plugin)", view)
+        self.assertIn('L10n.text("关于此插件")', view)
+
+        # Detail view must stay concise: no technical metadata flattened on detail page
+        self.assertNotIn("PluginMetadataAndCapabilitiesSections", view)
+        detail_block = view[view.index("struct PluginDetailView"):view.index("struct PluginAboutView")]
+        self.assertIn("aboutEntrySection(plugin)", detail_block)
+        for forbidden_in_detail in (
+            "插件 ID",
+            "信任层级",
+            "执行层",
+            "最低宿主 API",
+            "签名密钥",
+            "框架状态",
+            "能力与权限声明",
+            "声明的命令",
+            "网络出口协议",
+            "网络出口主机",
+            "ModuleCapabilities.title(",
+            "manifest.version",
+            "manifest.author",
+        ):
+            self.assertNotIn(forbidden_in_detail, detail_block)
+
+        # About page contains only concise one-item-per-line info and short capability names
+        about_block = view[view.index("struct PluginAboutView"):view.index("private struct PluginSchemaSettingsSection")]
+        for required_in_about in (
+            'L10n.text("关于此插件")',
+            'L10n.text("版本")',
+            'L10n.text("作者")',
+            'L10n.text("来源")',
+            'L10n.text("执行方式")',
+            'L10n.text("能力权限")',
+            'ModuleCapabilities.title(cap)',
+            'L10n.text("官方插件，可使用内部接口")',
+        ):
+            self.assertIn(required_in_about, about_block)
+        for forbidden_in_about in ("插件 ID", "最低宿主 API", "签名密钥", "框架状态", "ModuleCapabilities.description("):
+            self.assertNotIn(forbidden_in_about, about_block)
+
+    def test_no_verbose_privilege_wording_remains_in_sources_or_localizations(self):
+        forbidden_phrases = (
+            "官方插件内部能力特权",
+            "官方内部能力特权",
+            "宿主内部特权",
+            "不隐藏权限边界",
+            "声明的宿主能力与权限",
+            "能力与权限声明",
+            "Official Plugin Internal Privileges",
+            "internal host privileges",
+        )
+        scan_paths = (
+            list((ROOT / "Sources").rglob("*.swift"))
+            + list((ROOT / "Resources").rglob("Localizable.strings"))
+            + list((ROOT / "Localization").glob("*.tsv"))
+            + [ROOT / "Resources/MessageKeys.json"]
+        )
+        for path in scan_paths:
+            text = path.read_text(encoding="utf-8")
+            for phrase in forbidden_phrases:
+                self.assertNotIn(phrase, text, f"Found stale wording {phrase!r} in {path}")
 
     def test_manifest_alignment_and_ecdsa_public_key_match_desktop(self):
         fw = self._read("Sources/Core/PluginFramework.swift")
@@ -99,7 +161,11 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
         self.assertIn("func cancelPendingImport()", fw)
         self.assertIn("struct PluginImportConfirmationSheet", view)
         self.assertIn('L10n.text("确认安装插件并授予权限")', view)
-        self.assertIn('L10n.text("声明的宿主能力与权限")', view)
+        self.assertIn('L10n.text("能力权限")', view)
+        import_block = view[view.index("struct PluginImportConfirmationSheet"):view.index("struct PluginDetailView")]
+        self.assertIn("ModuleCapabilities.title(cap)", import_block)
+        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数"):
+            self.assertNotIn(forbidden_in_import, import_block)
         self.assertIn("registry.confirmPendingImport(token:", view)
         self.assertIn("registry.cancelPendingImport()", view)
         self.assertIn(".fileImporter(isPresented: $importing, allowedContentTypes: [.zip]", view)
@@ -121,7 +187,13 @@ class PluginCenterIOSGuardTests(unittest.TestCase):
         for content in (en, zh, hk, yue):
             self.assertIn('"导入插件包 (.zip)" = ', content)
             self.assertIn('"确认安装插件并授予权限" = ', content)
-            self.assertIn('"官方插件内部能力特权" = ', content)
+            self.assertIn('"关于此插件" = ', content)
+            self.assertIn('"官方插件" = ', content)
+            self.assertIn('"第三方插件" = ', content)
+            self.assertIn('"执行方式" = ', content)
+            self.assertIn('"能力权限" = ', content)
+            self.assertIn('"未申请权限" = ', content)
+            self.assertIn('"官方插件，可使用内部接口" = ', content)
             self.assertIn('"移动端不支持原生进程层插件，无法安装。" = ', content)
 
         tests = self._read("Tests/PluginFrameworkTests.swift")

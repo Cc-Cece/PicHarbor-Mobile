@@ -396,6 +396,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     fun showProfile(id:String){navigate("proxy-profile");inspectedProfile=id}
     var inspectedPlugin by mutableStateOf("");private set
     fun showPlugin(id:String){navigate("plugin-detail");inspectedPlugin=id}
+    fun showPluginAbout(id:String){navigate("plugin-about");inspectedPlugin=id}
     fun finishSetup()=action {
         graph.preferences.boolean("onboarded",true);graph.preferences.boolean("auto",true);graph.scheduler.configure();graph.scheduler.checkSoon();tab("backup");message="自动备份已开启"
     }

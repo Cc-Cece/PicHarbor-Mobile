@@ -186,8 +186,6 @@
 "保存范围" = "Save Scope";
 "保留原任务设置及批次，重新读取照片并查重。旧任务保留为已取消，本机及云端照片均保留。" = "Read the photo again with the same settings and batch. The old task is kept as canceled. Local and cloud photos are kept.";
 "保留相册分类" = "Keep album organization";
-"信任层级" = "Trust Tier";
-"信任层级：{0}" = "Trust Tier: {0}";
 "修改已保存，节点内容需更新后生效。" = "Changes saved. Update the subscription to refresh its nodes.";
 "修改设置后需重新检查。检查未通过的照片会保留。" = "Check again after changing settings. Photos that do not pass are kept.";
 "停止加入" = "Stop adding";
@@ -197,13 +195,6 @@
 "停止检查" = "Stop checking";
 "停止测速" = "Stop Testing";
 "允许从 iCloud 下载" = "Allow download from iCloud";
-"允许插件修改并保存自身的持久化设置。" = "Allows the plugin to modify and persist its own settings.";
-"允许插件向宿主上报健康状态与运行摘要。" = "Allows the plugin to report health status and runtime summaries to the host.";
-"允许插件向宿主输出结构化运行日志。" = "Allows the plugin to emit structured runtime logs to the host.";
-"允许插件声明并使用网络出口或代理通道能力。" = "Allows the plugin to declare and use network egress or proxy channel capabilities.";
-"允许插件注册声明的命令入口。" = "Allows the plugin to register declared command entries.";
-"允许插件订阅宿主公开的运行事件。" = "Allows the plugin to subscribe to public host runtime events.";
-"允许插件读取自身的持久化设置。" = "Allows the plugin to read its own persisted settings.";
 "允许清理尚未完整验证的 Live Photo" = "Allow cleanup of incompletely verified Live Photos";
 "允许的连接均不可用，正在等待代理恢复。" = "No permitted connection is available. Waiting for the proxy to recover.";
 "允许直连" = "Allow Direct Connection";
@@ -231,6 +222,7 @@
 "共享核心暂不可用，请稍后重试。" = "The shared core is unavailable. Please try again later.";
 "关于" = "About";
 "关于 PicHarbor" = "About PicHarbor";
+"关于此插件" = "About This Plugin";
 "关联照片与视频" = "Link photo and video";
 "关闭" = "Close";
 "关闭备份提示" = "Dismiss backup notice";
@@ -358,8 +350,6 @@
 "地址" = "Address";
 "声明了 networkEgress 但未请求 network.egress 能力。" = "Manifest specifies networkEgress without requesting the network.egress capability.";
 "声明式" = "Declarative";
-"声明的命令" = "Declared Commands";
-"声明的宿主能力与权限" = "Declared Host Capabilities & Permissions";
 "处理方式" = "Processing method";
 "处理步骤" = "Processing step";
 "备份" = "Backup";
@@ -402,8 +392,8 @@
 "完整资源或云端核验未通过，原件会保留。" = "Complete content or cloud verification did not pass. Your original is kept.";
 "官方" = "Official";
 "官方 ECDSA 副署验签失败，插件包可能已被篡改。" = "Official ECDSA countersignature verification failed. The package may have been tampered with.";
-"官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。" = "Official plugins hold the internal host privileges listed above. They are explicitly disclosed here without hiding privilege boundaries.";
-"官方插件内部能力特权" = "Official Plugin Internal Privileges";
+"官方插件" = "Official Plugin";
+"官方插件，可使用内部接口" = "Official plugin; may use internal APIs.";
 "官方节点" = "Official Node";
 "官方节点启停由官方节点控制器管理。" = "Official Node enable/disable is managed by the Official Node controller.";
 "官方节点当前不可用，已自动切换回您原有的代理设置。" = "The official node is currently unavailable. Restored your previous proxy settings.";
@@ -506,8 +496,6 @@
 "已有备份记录，但暂未查询到对应云端内容。会先重新检查，避免重复上传。" = "A previous backup exists, but the cloud lookup has not found it yet. It will be checked again before uploading.";
 "已有照片在 Google 相册？可先认领云端记录，跳过重复上传。" = "Photos already in Google Photos? Claim existing cloud records to skip re-uploading.";
 "已本地" = "Local";
-"已校验文件数" = "Verified Files";
-"已校验文件数：{0}" = "Verified Files: {0}";
 "已检查 {0} / {1} 项" = "Checked {0} / {1}";
 "已测速 {0} / {1} 个节点" = "Tested {0} / {1} nodes";
 "已用 / 配额" = "Used / Quota";
@@ -620,8 +608,7 @@
 "打开其他页面" = "Opened another page";
 "打开电脑版的接收页面，让手机和电脑连接同一局域网。" = "Open the receive page on your computer and connect both devices to the same local network.";
 "打开系统设置" = "Open iPhone Settings";
-"执行层" = "Execution Layer";
-"执行层：{0}" = "Execution Layer: {0}";
+"执行方式" = "Execution Mode";
 "扫描 HTTP 或 HTTPS 订阅链接，确认后再添加。" = "Scan an HTTP or HTTPS subscription URL, then review before adding.";
 "扫描电脑上的二维码，或手动输入地址和配对码。" = "Scan the QR code on the computer, or enter the address and pairing code.";
 "扫描电脑二维码" = "Scan the computer QR code";
@@ -648,9 +635,7 @@
 "提交超时（秒）" = "Commit timeout (seconds)";
 "提交配对用原图" = "Save original photo for pairing";
 "提示：服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。" = "Note: Remote server layer plugins currently support registration and lifecycle state management only; the server remote-control protocol is not yet implemented.";
-"插件 ID" = "Plugin ID";
 "插件 ID 格式无效。" = "Invalid plugin ID format.";
-"插件 ID：{0}" = "Plugin ID: {0}";
 "插件不存在或已被卸载。" = "Plugin does not exist or has been uninstalled.";
 "插件中心" = "Plugin Center";
 "插件作者信息缺失或超过长度限制。" = "Plugin author is missing or exceeds the maximum length.";
@@ -674,7 +659,6 @@
 "插件名称" = "Plugin Name";
 "插件名称缺失或超过长度限制。" = "Plugin name is missing or exceeds the maximum length.";
 "插件声明了未知的宿主能力。" = "Plugin declares an unknown host capability.";
-"插件声明的宿主能力。" = "Host capability declared by the plugin.";
 "插件导入失败，请确认文件为有效的 .zip 插件包。" = "Plugin import failed. Confirm the file is a valid .zip plugin package.";
 "插件已停用：{0}" = "Plugin stopped: {0}";
 "插件已卸载" = "Plugin uninstalled";
@@ -784,7 +768,6 @@
 "更新成功：{0}" = "Updated: {0}";
 "更新订阅" = "Update Subscription";
 "更新记录" = "Update History";
-"最低宿主 API" = "Min Host API";
 "最多保存 20 份配置，请先移除不用的配置。" = "You can save up to 20 configurations. Remove an unused configuration first.";
 "最新云端状态" = "Latest cloud status";
 "最近 100 条记录 · 当前账号" = "Last 100 records · Current account";
@@ -805,6 +788,7 @@
 "未开启「允许从 iCloud 下载」，本次发送将跳过约 {0} 个未下载项。" = "iCloud downloads are off — this send will skip about {0} iCloud-only items.";
 "未找到指定插件。" = "Plugin not found.";
 "未测速" = "Not Tested";
+"未申请权限" = "No permissions requested";
 "未确认" = "Not confirmed";
 "未能保存更新记录。" = "Could not save update history.";
 "未能发送 {0} 项。" = "Could not send {0} items.";
@@ -841,7 +825,6 @@
 "核对并请求删除" = "Check and request deletion";
 "核验结果" = "Verification result";
 "核验通过，可以清理" = "Verified · Ready to remove";
-"框架状态" = "Framework State";
 "检查备份范围" = "Review backup scope";
 "检查已停止，原件会保留。" = "Checking stopped. Originals are kept.";
 "检查已停止，已通过的结果仍保留。" = "Checking stopped. Results that passed are kept.";
@@ -998,7 +981,6 @@
 "登录并启用官方节点" = "Sign In & Enable Official Node";
 "登录网页代理路由" = "Login WebView Proxy Routing";
 "登录页面已停止，请重新加载后继续。" = "The sign-in page stopped. Reload to continue.";
-"目标主机：{0}" = "Allowed Hosts: {0}";
 "目标电脑" = "Destination computer";
 "目标电脑的证书指纹与已保存记录不一致，请重新扫码确认。" = "The computer's certificate fingerprint does not match the saved record. Scan the QR code again to confirm.";
 "直连" = "Direct";
@@ -1044,7 +1026,7 @@
 "立即绑定设备身份" = "Bind Device Identity Now";
 "端口" = "Port";
 "第一步 · 连接电脑" = "Step 1 · Connect Computer";
-"第三方" = "Third-party";
+"第三方插件" = "Third-Party Plugin";
 "第二步 · 传输" = "Step 2 · Transfer";
 "等待 Live Photo 完整验证" = "Waiting for full Live Photo verification";
 "等待 Wi-Fi" = "Waiting for Wi-Fi";
@@ -1059,10 +1041,8 @@
 "筛选照片" = "Filter photos";
 "签名不符合严格的 DER ECDSA/SHA-256 格式规范。" = "Signature does not conform to strict DER ECDSA/SHA-256 format.";
 "签名信封缺少 key_id、payload 或 signature 字段。" = "Signature envelope is missing key_id, payload, or signature.";
-"签名密钥" = "Signing Key";
 "签名密钥无权签发官方插件，已拒绝安装。" = "Signing key is not authorized for official plugins. Installation rejected.";
 "签名密钥未受官方信任，已拒绝安装。" = "Signing key is not trusted by PicHarbor. Installation rejected.";
-"签名密钥：{0}" = "Signing Key: {0}";
 "签名数据 Base64 解码失败。" = "Failed to Base64-decode signature bytes.";
 "签名文件 signature.json 格式无效，已拒绝安装。" = "Invalid signature.json format. Installation rejected.";
 "签名文件哈希清单必须覆盖 module.json 及全部包内文件。" = "Signed file hash inventory must cover module.json and all package files.";
@@ -1102,13 +1082,10 @@
 "网络" = "Connection";
 "网络与后台" = "Connection and background";
 "网络出口" = "Network Egress";
-"网络出口主机" = "Egress Hosts";
-"网络出口协议" = "Egress Protocols";
-"网络协议：{0}" = "Protocols: {0}";
 "网络设置立即生效，手动暂停的任务保持暂停。正在上传的文件可能需要重传。关闭自动备份不会取消已有任务。" = "Connection settings apply immediately. Manually paused tasks stay paused. An active upload may restart. Turning off automatic backup does not cancel existing tasks.";
 "网络请求失败，请检查网络后重试。" = "Network request failed. Check your connection and retry.";
 "网络错误" = "Network Error";
-"能力与权限声明" = "Capabilities & Permissions";
+"能力权限" = "Capabilities & Permissions";
 "自动" = "Automatic";
 "自动 · 动态照片原文件上传" = "Automatic · original Motion Photo";
 "自动 · 原文件上传" = "Automatic · original files";
@@ -1165,7 +1142,6 @@
 "诊断文件" = "Diagnostic file";
 "该插件已安装，请先卸载旧版本后再导入。" = "This plugin is already installed. Uninstall the existing version before importing.";
 "该插件已被安全策略禁用。" = "This plugin is blocked by security policy.";
-"该插件未申请任何宿主能力。" = "This plugin does not request any host capabilities.";
 "该插件需要更高的宿主 API 版本，当前移动端版本不兼容。" = "This plugin requires a newer host API version that is incompatible with this mobile app.";
 "详情" = "Details";
 "语言" = "Language";

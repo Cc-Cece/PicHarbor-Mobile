@@ -215,7 +215,6 @@ private fun PluginImportConfirmationDialog(
 ) {
     val manifest = pending.manifest
     val resolvedName = manifest.resolveText(manifest.nameKey, manifest.name, localeTag, translator)
-    val resolvedDesc = manifest.resolveText(manifest.descriptionKey, manifest.description, localeTag, translator)
 
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
@@ -229,16 +228,10 @@ private fun PluginImportConfirmationDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 LText(resolvedName, localize = false, style = MaterialTheme.typography.titleMedium)
-                if (resolvedDesc.isNotBlank()) {
-                    LText(resolvedDesc, localize = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                LText("插件 ID：${manifest.id}", style = MaterialTheme.typography.bodySmall)
                 LText("版本：${manifest.version}", style = MaterialTheme.typography.bodySmall)
                 LText("作者：${manifest.author}", style = MaterialTheme.typography.bodySmall)
-                LText("信任层级：${translator(ModuleTrustTiers.label(manifest.trustTier))}", style = MaterialTheme.typography.bodySmall)
-                LText("执行层：${translator(ModuleExecutionLayers.label(manifest.execution.kind))}", style = MaterialTheme.typography.bodySmall)
-                LText("签名密钥：${pending.verification.keyId}", style = MaterialTheme.typography.bodySmall)
-                LText("已校验文件数：${pending.verification.verifiedFileCount}", style = MaterialTheme.typography.bodySmall)
+                LText("来源：${translator(ModuleTrustTiers.label(manifest.trustTier))}", style = MaterialTheme.typography.bodySmall)
+                LText("执行方式：${translator(ModuleExecutionLayers.label(manifest.execution.kind))}", style = MaterialTheme.typography.bodySmall)
 
                 if (manifest.execution.kind == ModuleExecutionLayers.REMOTE_SERVER) {
                     LText(
@@ -249,24 +242,20 @@ private fun PluginImportConfirmationDialog(
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                LText("声明的宿主能力与权限", style = MaterialTheme.typography.titleSmall)
+                LText("能力权限", style = MaterialTheme.typography.titleSmall)
                 if (manifest.capabilities.isEmpty()) {
-                    LText("该插件未申请任何宿主能力。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LText("未申请权限", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     manifest.capabilities.forEach { cap ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            LText("• ${translator(ModuleCapabilities.title(cap))} ($cap)", localize = false, style = MaterialTheme.typography.bodyMedium)
-                            LText(ModuleCapabilities.description(cap), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        LText("• ${translator(ModuleCapabilities.title(cap))}", localize = false, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                manifest.networkEgress?.let { egress ->
-                    if (egress.protocols.isNotEmpty()) {
-                        LText("网络协议：${egress.protocols.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (egress.allowedHosts.isNotEmpty()) {
-                        LText("目标主机：${egress.allowedHosts.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                    }
+                if (manifest.trustTier == ModuleTrustTiers.OFFICIAL) {
+                    LText(
+                        "官方插件，可使用内部接口",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
@@ -314,33 +303,16 @@ fun PluginDetailScreen(vm: HarborViewModel, data: HarborUiData) {
             vm = vm,
             data = data,
             footerContent = {
-                PluginMetadataAndCapabilitiesSections(
-                    plugin = plugin,
-                    localeTag = localeTag,
-                    translator = translator
-                )
+                PluginAboutEntrySection { vm.showPluginAbout(plugin.id) }
             }
         )
         return
     }
 
     val resolvedName = plugin.manifest.resolveText(plugin.manifest.nameKey, plugin.manifest.name, localeTag, translator)
-    val resolvedDesc = plugin.manifest.resolveText(plugin.manifest.descriptionKey, plugin.manifest.description, localeTag, translator)
     var confirmUninstall by remember { mutableStateOf(false) }
 
     ProductPage(resolvedName, vm) {
-        if (resolvedDesc.isNotBlank()) {
-            ProductSection {
-                LText(
-                    resolvedDesc,
-                    localize = false,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        }
-
         if (!plugin.disabledReason.isNullOrBlank()) {
             ProductSection {
                 LText(
@@ -397,20 +369,7 @@ fun PluginDetailScreen(vm: HarborViewModel, data: HarborUiData) {
             )
         }
 
-        PluginMetadataAndCapabilitiesSections(
-            plugin = plugin,
-            localeTag = localeTag,
-            translator = translator
-        )
-
-        if (plugin.manifest.contributions.commands.isNotEmpty()) {
-            ProductSection("声明的命令") {
-                plugin.manifest.contributions.commands.forEach { cmd ->
-                    val title = plugin.manifest.resolveText(cmd.titleKey, cmd.title ?: cmd.id, localeTag, translator)
-                    ProductValue(title, cmd.id, localized = false)
-                }
-            }
-        }
+        PluginAboutEntrySection { vm.showPluginAbout(plugin.id) }
 
         if (plugin.canUninstall) {
             ProductSection {
@@ -452,89 +411,53 @@ fun PluginDetailScreen(vm: HarborViewModel, data: HarborUiData) {
 }
 
 @Composable
-private fun PluginMetadataAndCapabilitiesSections(
-    plugin: PluginSnapshot,
-    localeTag: String,
-    translator: (String) -> String
-) {
+private fun PluginAboutEntrySection(onClick: () -> Unit) {
+    ProductSection {
+        SettingsRow("关于此插件", icon = Icons.Outlined.Info, onClick = onClick)
+    }
+}
+
+@Composable
+fun PluginAboutScreen(vm: HarborViewModel) {
+    val plugins by vm.graph.plugins.plugins.collectAsState()
+    val plugin = plugins.firstOrNull { it.id == vm.inspectedPlugin }
+    if (plugin == null) {
+        ProductPage("关于此插件", vm) {
+            Helper("插件不存在或已被卸载。")
+        }
+        return
+    }
+
     val manifest = plugin.manifest
-    ProductSection("插件信息") {
-        ProductValue("插件 ID", manifest.id, localized = false)
-        ProductValue("版本", manifest.version, localized = false)
-        ProductValue("作者", manifest.author, localized = false)
-        ProductValue("信任层级", ModuleTrustTiers.label(manifest.trustTier))
-        ProductValue("执行层", ModuleExecutionLayers.label(manifest.execution.kind))
-        ProductValue("最低宿主 API", manifest.minHostApiVersion, localized = false)
-        ProductValue("签名密钥", plugin.signatureKeyId, localized = false)
-        ProductValue("框架状态", plugin.state.displayLabel())
-    }
-
-    ProductSection("能力与权限声明") {
-        if (manifest.capabilities.isEmpty()) {
-            LText(
-                "该插件未申请任何宿主能力。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp)
-            )
-        } else {
-            manifest.capabilities.forEach { cap ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    LText("${translator(ModuleCapabilities.title(cap))} ($cap)", localize = false, style = MaterialTheme.typography.bodyLarge)
-                    LText(
-                        ModuleCapabilities.description(cap),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+    ProductPage("关于此插件", vm) {
+        ProductSection("插件信息") {
+            ProductValue("版本", manifest.version, localized = false)
+            ProductValue("作者", manifest.author, localized = false)
+            ProductValue("来源", ModuleTrustTiers.label(manifest.trustTier))
+            ProductValue("执行方式", ModuleExecutionLayers.label(manifest.execution.kind))
         }
-        manifest.networkEgress?.let { egress ->
-            if (egress.protocols.isNotEmpty()) {
-                ProductValue("网络出口协议", egress.protocols.joinToString(", "), localized = false)
-            }
-            if (egress.allowedHosts.isNotEmpty()) {
-                ProductValue("网络出口主机", egress.allowedHosts.joinToString(", "), localized = false)
-            }
-            egress.reasonKey?.let { reason ->
-                val resolvedReason = manifest.resolveText(reason, reason, localeTag, translator)
-                if (resolvedReason.isNotBlank()) {
-                    LText(
-                        resolvedReason,
-                        localize = false,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            }
-        }
-    }
 
-    if (plugin.internalPrivileges.isNotEmpty()) {
         ProductSection(
-            title = "官方插件内部能力特权",
-            footer = "官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。"
+            title = "能力权限",
+            footer = if (plugin.isOfficial) "官方插件，可使用内部接口" else ""
         ) {
-            plugin.internalPrivileges.forEach { privilege ->
-                Column(
+            if (manifest.capabilities.isEmpty()) {
+                LText(
+                    "未申请权限",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    LText("${translator(privilege.title)} (${privilege.id})", localize = false, style = MaterialTheme.typography.bodyLarge)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            } else {
+                manifest.capabilities.forEach { cap ->
                     LText(
-                        privilege.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ModuleCapabilities.title(cap),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }

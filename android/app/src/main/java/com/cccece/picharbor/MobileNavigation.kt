@@ -4,7 +4,7 @@ package com.cccece.picharbor
 enum class MobilePage(val route:String) {
     Photos("photos"), Backup("backup"), Activity("activity"), Settings("settings"),
     Preferences("preferences"), Checks("checks"), Pipeline("pipeline"), Scope("folders"),
-    Network("network"), Proxy("proxy"), PluginCenter("plugin-center"), PluginDetail("plugin-detail"), ProxyProfiles("proxy-profiles"), ProxyEditor("proxy-editor"), ProxyProfile("proxy-profile"),
+    Network("network"), Proxy("proxy"), PluginCenter("plugin-center"), PluginDetail("plugin-detail"), PluginAbout("plugin-about"), ProxyProfiles("proxy-profiles"), ProxyEditor("proxy-editor"), ProxyProfile("proxy-profile"),
     Archives("archives"), ArchiveSettings("archive-settings"), Interface("interface"),
     Accounts("accounts"), Connection("connection"), Permissions("permissions"), Background("background-settings"),
     Diagnostics("diagnostics"), About("about"), More("more"), Detail("detail"), Information("information"),

@@ -53,19 +53,6 @@ enum ModuleCapabilities {
         default: return capability
         }
     }
-
-    static func description(_ capability: String) -> String {
-        switch capability {
-        case logging: return L10n.text("允许插件向宿主输出结构化运行日志。")
-        case settingsRead: return L10n.text("允许插件读取自身的持久化设置。")
-        case settingsWrite: return L10n.text("允许插件修改并保存自身的持久化设置。")
-        case statusReport: return L10n.text("允许插件向宿主上报健康状态与运行摘要。")
-        case eventsSubscribe: return L10n.text("允许插件订阅宿主公开的运行事件。")
-        case commandsRegister: return L10n.text("允许插件注册声明的命令入口。")
-        case networkEgress: return L10n.text("允许插件声明并使用网络出口或代理通道能力。")
-        default: return L10n.text("插件声明的宿主能力。")
-        }
-    }
 }
 
 enum ModuleExecutionLayers {
@@ -106,8 +93,8 @@ enum ModuleTrustTiers {
 
     static func label(_ tier: String) -> String {
         switch tier {
-        case official: return L10n.text("官方")
-        case thirdParty: return L10n.text("第三方")
+        case official: return L10n.text("官方插件")
+        case thirdParty: return L10n.text("第三方插件")
         default: return tier
         }
     }

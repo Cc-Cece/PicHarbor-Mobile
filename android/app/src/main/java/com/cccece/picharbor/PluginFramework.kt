@@ -76,17 +76,6 @@ object ModuleCapabilities {
         NETWORK_EGRESS -> "网络出口"
         else -> capability
     }
-
-    fun description(capability: String): String = when (capability) {
-        LOGGING -> "允许插件向宿主输出结构化运行日志。"
-        SETTINGS_READ -> "允许插件读取自身的持久化设置。"
-        SETTINGS_WRITE -> "允许插件修改并保存自身的持久化设置。"
-        STATUS_REPORT -> "允许插件向宿主上报健康状态与运行摘要。"
-        EVENTS_SUBSCRIBE -> "允许插件订阅宿主公开的运行事件。"
-        COMMANDS_REGISTER -> "允许插件注册声明的命令入口。"
-        NETWORK_EGRESS -> "允许插件声明并使用网络出口或代理通道能力。"
-        else -> "插件声明的宿主能力。"
-    }
 }
 
 object ModuleExecutionLayers {
@@ -124,8 +113,8 @@ object ModuleTrustTiers {
     val ALL_KNOWN: Set<String> = setOf(OFFICIAL, THIRD_PARTY)
 
     fun label(tier: String): String = when (tier) {
-        OFFICIAL -> "官方"
-        THIRD_PARTY -> "第三方"
+        OFFICIAL -> "官方插件"
+        THIRD_PARTY -> "第三方插件"
         else -> tier
     }
 }

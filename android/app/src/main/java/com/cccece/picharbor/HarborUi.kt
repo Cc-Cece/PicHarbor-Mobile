@@ -162,6 +162,7 @@ fun HarborRoot(vm:HarborViewModel,onLogin:()->Unit,onPermissions:()->Unit,onPick
                                 "proxy"->ProxyScreen(vm,data)
                                 "plugin-center"->PluginCenterScreen(vm,data)
                                 "plugin-detail"->PluginDetailScreen(vm,data)
+                                "plugin-about"->PluginAboutScreen(vm)
                                 "proxy-profiles"->ProxyProfilesScreen(vm,data)
                                 "proxy-editor"->ProxyEditorScreen(vm,data)
                                 "proxy-profile"->ProxyProfileScreen(vm,data)

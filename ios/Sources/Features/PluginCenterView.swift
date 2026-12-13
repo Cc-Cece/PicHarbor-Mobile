@@ -195,24 +195,15 @@ struct PluginImportConfirmationSheet: View {
     var body: some View {
         let manifest = pending.manifest
         let resolvedName = manifest.resolveText(key: manifest.nameKey, fallback: manifest.name)
-        let resolvedDesc = manifest.resolveText(key: manifest.descriptionKey, fallback: manifest.description)
 
         NavigationStack {
             Form {
                 Section(L10n.text("插件信息")) {
                     LabeledContent(L10n.text("插件名称"), value: resolvedName)
-                    if !resolvedDesc.isEmpty {
-                        Text(resolvedDesc)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    LabeledContent(L10n.text("插件 ID"), value: manifest.id)
                     LabeledContent(L10n.text("版本"), value: manifest.version)
                     LabeledContent(L10n.text("作者"), value: manifest.author)
-                    LabeledContent(L10n.text("信任层级"), value: ModuleTrustTiers.label(manifest.trustTier))
-                    LabeledContent(L10n.text("执行层"), value: ModuleExecutionLayers.label(manifest.execution.kind))
-                    LabeledContent(L10n.text("签名密钥"), value: pending.verification.keyID)
-                    LabeledContent(L10n.text("已校验文件数"), value: String(pending.verification.verifiedFileCount))
+                    LabeledContent(L10n.text("来源"), value: ModuleTrustTiers.label(manifest.trustTier))
+                    LabeledContent(L10n.text("执行方式"), value: ModuleExecutionLayers.label(manifest.execution.kind))
                 }
 
                 if manifest.execution.kind == ModuleExecutionLayers.remoteServer {
@@ -223,30 +214,21 @@ struct PluginImportConfirmationSheet: View {
                     }
                 }
 
-                Section(L10n.text("声明的宿主能力与权限")) {
+                Section {
                     if manifest.declaredCapabilities.isEmpty {
-                        Text(L10n.text("该插件未申请任何宿主能力。"))
+                        Text(L10n.text("未申请权限"))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(manifest.declaredCapabilities, id: \.self) { cap in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(ModuleCapabilities.title(cap)) (\(cap))")
-                                    .font(.body)
-                                Text(ModuleCapabilities.description(cap))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 2)
+                            Text(ModuleCapabilities.title(cap))
                         }
                     }
-                    if let egress = manifest.networkEgress {
-                        if let protocols = egress.protocols, !protocols.isEmpty {
-                            LabeledContent(L10n.text("网络出口协议"), value: protocols.joined(separator: ", "))
-                        }
-                        if let hosts = egress.allowedHosts, !hosts.isEmpty {
-                            LabeledContent(L10n.text("网络出口主机"), value: hosts.joined(separator: ", "))
-                        }
+                } header: {
+                    Text(L10n.text("能力权限"))
+                } footer: {
+                    if manifest.trustTier == ModuleTrustTiers.official {
+                        Text(L10n.text("官方插件，可使用内部接口"))
                     }
                 }
             }
@@ -296,7 +278,7 @@ struct PluginDetailView: View {
             if let plugin {
                 if plugin.isOfficialNode {
                     OfficialNodeView {
-                        PluginMetadataAndCapabilitiesSections(plugin: plugin)
+                        aboutEntrySection(plugin)
                     }
                 } else {
                     genericPluginDetail(plugin)
@@ -319,19 +301,22 @@ struct PluginDetailView: View {
     }
 
     @ViewBuilder
+    private func aboutEntrySection(_ plugin: PluginSnapshot) -> some View {
+        Section {
+            NavigationLink {
+                PluginAboutView(plugin: plugin)
+            } label: {
+                Label(L10n.text("关于此插件"), systemImage: "info.circle")
+            }
+            .accessibilityIdentifier("plugins.about")
+        }
+    }
+
+    @ViewBuilder
     private func genericPluginDetail(_ plugin: PluginSnapshot) -> some View {
         let resolvedName = plugin.manifest.resolveText(key: plugin.manifest.nameKey, fallback: plugin.manifest.name)
-        let resolvedDesc = plugin.manifest.resolveText(key: plugin.manifest.descriptionKey, fallback: plugin.manifest.description)
 
         Form {
-            if !resolvedDesc.isEmpty {
-                Section {
-                    Text(resolvedDesc)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
             if let disabledReason = plugin.disabledReason, !disabledReason.isEmpty {
                 Section {
                     Label(disabledReason, systemImage: "exclamationmark.triangle.fill")
@@ -383,16 +368,7 @@ struct PluginDetailView: View {
                 )
             }
 
-            PluginMetadataAndCapabilitiesSections(plugin: plugin)
-
-            if !plugin.manifest.commandItems.isEmpty {
-                Section(L10n.text("声明的命令")) {
-                    ForEach(plugin.manifest.commandItems) { cmd in
-                        let title = plugin.manifest.resolveText(key: cmd.titleKey, fallback: cmd.title ?? cmd.id)
-                        LabeledContent(title, value: cmd.id)
-                    }
-                }
-            }
+            aboutEntrySection(plugin)
 
             if plugin.canUninstall {
                 Section {
@@ -432,75 +408,40 @@ struct PluginDetailView: View {
     }
 }
 
-struct PluginMetadataAndCapabilitiesSections: View {
+struct PluginAboutView: View {
     @ObservedObject private var language = LanguagePreferences.shared
     let plugin: PluginSnapshot
 
     var body: some View {
         let manifest = plugin.manifest
 
-        Section(L10n.text("插件信息")) {
-            LabeledContent(L10n.text("插件 ID"), value: manifest.id)
-            LabeledContent(L10n.text("版本"), value: manifest.version)
-            LabeledContent(L10n.text("作者"), value: manifest.author)
-            LabeledContent(L10n.text("信任层级"), value: ModuleTrustTiers.label(manifest.trustTier))
-            LabeledContent(L10n.text("执行层"), value: ModuleExecutionLayers.label(manifest.execution.kind))
-            LabeledContent(L10n.text("最低宿主 API"), value: manifest.minHostApiVersion)
-            LabeledContent(L10n.text("签名密钥"), value: plugin.signatureKeyID)
-            LabeledContent(L10n.text("框架状态"), value: plugin.state.displayLabel)
-        }
-
-        Section(L10n.text("能力与权限声明")) {
-            if manifest.declaredCapabilities.isEmpty {
-                Text(L10n.text("该插件未申请任何宿主能力。"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(manifest.declaredCapabilities, id: \.self) { cap in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(ModuleCapabilities.title(cap)) (\(cap))")
-                            .font(.body)
-                        Text(ModuleCapabilities.description(cap))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
+        Form {
+            Section(L10n.text("插件信息")) {
+                LabeledContent(L10n.text("版本"), value: manifest.version)
+                LabeledContent(L10n.text("作者"), value: manifest.author)
+                LabeledContent(L10n.text("来源"), value: ModuleTrustTiers.label(manifest.trustTier))
+                LabeledContent(L10n.text("执行方式"), value: ModuleExecutionLayers.label(manifest.execution.kind))
             }
-            if let egress = manifest.networkEgress {
-                if let protocols = egress.protocols, !protocols.isEmpty {
-                    LabeledContent(L10n.text("网络出口协议"), value: protocols.joined(separator: ", "))
-                }
-                if let hosts = egress.allowedHosts, !hosts.isEmpty {
-                    LabeledContent(L10n.text("网络出口主机"), value: hosts.joined(separator: ", "))
-                }
-                if let reason = egress.reasonKey, !reason.isEmpty {
-                    let resolvedReason = manifest.resolveText(key: reason, fallback: reason)
-                    Text(resolvedReason)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
 
-        if !plugin.internalPrivileges.isEmpty {
             Section {
-                ForEach(plugin.internalPrivileges) { privilege in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(privilege.title) (\(privilege.id))")
-                            .font(.body)
-                        Text(privilege.description)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                if manifest.declaredCapabilities.isEmpty {
+                    Text(L10n.text("未申请权限"))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(manifest.declaredCapabilities, id: \.self) { cap in
+                        Text(ModuleCapabilities.title(cap))
                     }
-                    .padding(.vertical, 2)
                 }
             } header: {
-                Text(L10n.text("官方插件内部能力特权"))
+                Text(L10n.text("能力权限"))
             } footer: {
-                Text(L10n.text("官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。"))
+                if plugin.isOfficial {
+                    Text(L10n.text("官方插件，可使用内部接口"))
+                }
             }
         }
+        .navigationTitle(L10n.text("关于此插件"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

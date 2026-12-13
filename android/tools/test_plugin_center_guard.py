@@ -39,15 +39,20 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         nav = self._read(SRC / "MobileNavigation.kt")
         self.assertIn('PluginCenter("plugin-center")', nav)
         self.assertIn('PluginDetail("plugin-detail")', nav)
+        self.assertIn('PluginAbout("plugin-about")', nav)
         self.assertNotIn('OfficialNode("official-node")', nav)
 
-    def test_official_node_appears_as_preregistered_plugin_with_explicit_privileges(self):
+    def test_official_node_appears_as_preregistered_plugin_with_concise_about_entry(self):
         fw = self._read(SRC / "PluginFramework.kt")
         screen = self._read(SRC / "PluginCenterScreen.kt")
+        ui = self._read(SRC / "HarborUi.kt")
+        vm = self._read(SRC / "HarborViewModel.kt")
 
         self.assertIn('const val OFFICIAL_NODE_PLUGIN_ID = "picharbor.official.node"', fw)
         self.assertIn("fun officialNodeManifest(): ModuleManifest", fw)
         self.assertIn("list.add(buildOfficialNodeSnapshot())", fw)
+        self.assertIn('OFFICIAL -> "官方插件"', fw)
+        self.assertIn('THIRD_PARTY -> "第三方插件"', fw)
         for privilege_id in (
             "host.proxy.managed_profile",
             "host.credentials.secure_token",
@@ -59,8 +64,68 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         self.assertIn("PluginListRow(", screen)
         self.assertIn("if (plugin.isOfficialNode)", screen)
         self.assertIn("OfficialNodeScreen(", screen)
-        self.assertIn("官方插件内部能力特权", screen)
-        self.assertIn("官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。", screen)
+        self.assertIn("PluginAboutEntrySection", screen)
+        self.assertIn('SettingsRow("关于此插件"', screen)
+        self.assertIn('fun showPluginAbout(', vm)
+        self.assertIn('"plugin-about"->PluginAboutScreen(vm)', ui)
+
+        # Detail screen must stay concise: no technical metadata flattened on detail page
+        self.assertNotIn("PluginMetadataAndCapabilitiesSections", screen)
+        detail_block = screen[screen.index("fun PluginDetailScreen("):screen.index("fun PluginAboutScreen(")]
+        self.assertIn("PluginAboutEntrySection", detail_block)
+        for forbidden_in_detail in (
+            "插件 ID",
+            "信任层级",
+            "执行层",
+            "最低宿主 API",
+            "签名密钥",
+            "框架状态",
+            "能力与权限声明",
+            "声明的命令",
+            "网络出口协议",
+            "网络出口主机",
+            "ModuleCapabilities.title(",
+            "manifest.version",
+            "manifest.author",
+        ):
+            self.assertNotIn(forbidden_in_detail, detail_block)
+
+        # About screen contains only concise one-item-per-line info and short capability names
+        about_block = screen[screen.index("fun PluginAboutScreen("):screen.index("private fun PluginSchemaSettingsSection(")]
+        for required_in_about in (
+            'ProductPage("关于此插件"',
+            'ProductValue("版本"',
+            'ProductValue("作者"',
+            'ProductValue("来源"',
+            'ProductValue("执行方式"',
+            'title = "能力权限"',
+            'ModuleCapabilities.title(cap)',
+            '"官方插件，可使用内部接口"',
+        ):
+            self.assertIn(required_in_about, about_block)
+        for forbidden_in_about in ("插件 ID", "最低宿主 API", "签名密钥", "框架状态", "ModuleCapabilities.description("):
+            self.assertNotIn(forbidden_in_about, about_block)
+
+    def test_no_verbose_privilege_wording_remains_in_sources_or_localizations(self):
+        forbidden_phrases = (
+            "官方插件内部能力特权",
+            "官方内部能力特权",
+            "宿主内部特权",
+            "不隐藏权限边界",
+            "声明的宿主能力与权限",
+            "能力与权限声明",
+            "Official Plugin Internal Privileges",
+            "internal host privileges",
+        )
+        scan_paths = (
+            list(SRC.rglob("*.kt"))
+            + list((ROOT / "localization").glob("*.tsv"))
+            + list((ROOT / "app/src/main/assets/localization").glob("*.json"))
+        )
+        for path in scan_paths:
+            text = path.read_text(encoding="utf-8")
+            for phrase in forbidden_phrases:
+                self.assertNotIn(phrase, text, f"Found stale wording {phrase!r} in {path}")
 
     def test_manifest_alignment_and_ecdsa_public_key_match_desktop(self):
         fw = self._read(SRC / "PluginFramework.kt")
@@ -117,7 +182,11 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         self.assertIn("suspend fun cancelPendingImport(", fw)
         self.assertIn("PluginImportConfirmationDialog(", screen)
         self.assertIn("确认安装插件并授予权限", screen)
-        self.assertIn("声明的宿主能力与权限", screen)
+        self.assertIn("能力权限", screen)
+        import_block = screen[screen.index("private fun PluginImportConfirmationDialog("):screen.index("fun PluginDetailScreen(")]
+        self.assertIn("ModuleCapabilities.title(cap)", import_block)
+        for forbidden_in_import in ("ModuleCapabilities.description(", "插件 ID", "签名密钥", "已校验文件数"):
+            self.assertNotIn(forbidden_in_import, import_block)
         self.assertIn("vm.confirmPluginImport(", screen)
         self.assertIn("vm.cancelPluginImport()", screen)
         self.assertIn("model.importPluginZip(uri)", activity)
@@ -133,6 +202,9 @@ class PluginCenterAndroidGuardTests(unittest.TestCase):
         self.assertEqual(en.get("插件中心"), "Plugin Center")
         self.assertEqual(hk.get("插件中心"), "插件中心")
         self.assertEqual(set(en.keys()), set(hk.keys()))
+        for key in ("关于此插件", "官方插件", "第三方插件", "执行方式", "能力权限", "未申请权限", "官方插件，可使用内部接口"):
+            self.assertIn(key, en)
+            self.assertIn(key, hk)
 
         for path in (SRC / "PluginFramework.kt", SRC / "PluginCenterScreen.kt", SRC / "ParityManagementScreens.kt", SRC / "HarborViewModel.kt"):
             missing = [s for s in inv.strings(self._read(path)) if s not in en]
