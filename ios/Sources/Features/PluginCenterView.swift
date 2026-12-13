@@ -12,6 +12,7 @@ struct PluginCenterView: View {
     @State private var importError = ""
     @State private var statusMessage = ""
     @State private var navigateToOfficialNode = false
+    @State private var showingUnlockSheet = false
 
     private func syncOfficialState() {
         registry.syncOfficialNodeState(
@@ -44,13 +45,35 @@ struct PluginCenterView: View {
             }
 
             Section(L10n.text("已安装插件")) {
-                ForEach(registry.plugins) { plugin in
-                    pluginRow(plugin)
+                if registry.visiblePlugins.isEmpty {
+                    Text(L10n.text("暂无已安装插件"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(registry.visiblePlugins) { plugin in
+                        pluginRow(plugin)
+                    }
                 }
             }
         }
         .navigationTitle(L10n.text("插件中心"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        showingUnlockSheet = true
+                    } label: {
+                        Label(L10n.text("输入兑换码"), systemImage: "key")
+                    }
+                    .accessibilityIdentifier("plugins.unlock.menu")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel(L10n.text("更多"))
+                }
+                .accessibilityIdentifier("plugins.menu")
+            }
+        }
         .navigationDestination(isPresented: $navigateToOfficialNode) {
             PluginDetailView(pluginID: PluginFrameworkConstants.officialNodePluginID)
         }
@@ -99,6 +122,12 @@ struct PluginCenterView: View {
                     registry.cancelPendingImport()
                 }
             )
+        }
+        .sheet(isPresented: $showingUnlockSheet) {
+            PluginUnlockSheet { unlocked in
+                let name = unlocked.manifest.resolveText(key: unlocked.manifest.nameKey, fallback: unlocked.manifest.name)
+                statusMessage = L10n.text("已解锁：{0}", [name])
+            }
         }
         .alert(L10n.text("插件操作未完成"), isPresented: Binding(
             get: { !importError.isEmpty },
@@ -275,7 +304,7 @@ struct PluginDetailView: View {
 
     var body: some View {
         Group {
-            if let plugin {
+            if let plugin, plugin.isVisibleInCenter {
                 if plugin.isOfficialNode {
                     OfficialNodeView {
                         aboutEntrySection(plugin)
@@ -292,7 +321,17 @@ struct PluginDetailView: View {
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
-        .onAppear { syncOfficialState() }
+        .onAppear {
+            syncOfficialState()
+            if plugin?.isVisibleInCenter == false {
+                dismiss()
+            }
+        }
+        .onChange(of: plugin?.isVisibleInCenter) { _, visible in
+            if visible == false {
+                dismiss()
+            }
+        }
         .onChange(of: officialNode.isLoggedIn) { _, _ in syncOfficialState() }
         .onChange(of: officialNode.officialNodeEnabled) { _, _ in syncOfficialState() }
         .onChange(of: officialNode.usage) { _, _ in syncOfficialState() }
@@ -410,10 +449,20 @@ struct PluginDetailView: View {
 
 struct PluginAboutView: View {
     @ObservedObject private var language = LanguagePreferences.shared
+    @ObservedObject private var registry = PluginRegistryManager.shared
+    @Environment(\.dismiss) private var dismiss
     let plugin: PluginSnapshot
 
+    @State private var confirmRehide = false
+    @State private var rehideError = ""
+
+    private var currentPlugin: PluginSnapshot {
+        registry.plugin(id: plugin.id) ?? plugin
+    }
+
     var body: some View {
-        let manifest = plugin.manifest
+        let activePlugin = currentPlugin
+        let manifest = activePlugin.manifest
 
         Form {
             Section(L10n.text("插件信息")) {
@@ -435,13 +484,45 @@ struct PluginAboutView: View {
             } header: {
                 Text(L10n.text("能力权限"))
             } footer: {
-                if plugin.isOfficial {
+                if activePlugin.isOfficial {
                     Text(L10n.text("官方插件，可使用内部接口"))
+                }
+            }
+
+            if activePlugin.canRehide {
+                Section {
+                    Button(L10n.text("重新隐藏"), role: .destructive) {
+                        confirmRehide = true
+                    }
+                    .accessibilityIdentifier("plugins.rehide")
                 }
             }
         }
         .navigationTitle(L10n.text("关于此插件"))
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(L10n.text("重新隐藏此插件？"), isPresented: $confirmRehide, titleVisibility: .visible) {
+            Button(L10n.text("重新隐藏"), role: .destructive) {
+                do {
+                    try registry.rehidePlugin(pluginID: activePlugin.id)
+                    dismiss()
+                } catch let error as ModuleFrameworkError {
+                    rehideError = error.message
+                } catch {
+                    rehideError = L10n.text("重新隐藏失败，请重试。")
+                }
+            }
+            Button(L10n.text("取消"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("隐藏后需重新输入兑换码才能在插件中心显示。"))
+        }
+        .alert(L10n.text("插件操作未完成"), isPresented: Binding(
+            get: { !rehideError.isEmpty },
+            set: { if !$0 { rehideError = "" } }
+        )) {
+            Button(L10n.text("好")) { rehideError = "" }
+        } message: {
+            Text(rehideError)
+        }
     }
 }
 
@@ -585,6 +666,77 @@ private struct PluginSchemaSettingsSection: View {
             validationError = error.message
         } catch {
             validationError = L10n.text("保存插件设置失败，请重试。")
+        }
+    }
+}
+
+private struct PluginUnlockSheet: View {
+    @ObservedObject private var language = LanguagePreferences.shared
+    @ObservedObject private var registry = PluginRegistryManager.shared
+    @Environment(\.dismiss) private var dismiss
+
+    let onUnlocked: (PluginSnapshot) -> Void
+
+    @State private var codeInput = ""
+    @State private var errorMessage = ""
+
+    private var normalizedCode: String {
+        PluginUnlockCode.normalize(codeInput)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(L10n.text("兑换码"), text: $codeInput)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("plugins.unlock.input")
+                        .onChange(of: codeInput) { _, _ in
+                            if !errorMessage.isEmpty {
+                                errorMessage = ""
+                            }
+                        }
+                } footer: {
+                    Text(L10n.text("8 位字母数字（含 4–6 位数字），不区分大小写"))
+                }
+
+                if !errorMessage.isEmpty {
+                    Section {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("解锁隐藏插件"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("取消")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("解锁")) { submit() }
+                        .disabled(normalizedCode.isEmpty)
+                        .accessibilityIdentifier("plugins.unlock.submit")
+                }
+            }
+        }
+    }
+
+    private func submit() {
+        guard PluginUnlockCode.isValidFormat(codeInput) else {
+            errorMessage = L10n.text("请输入 8 位字母数字兑换码（含 4–6 位数字）。")
+            return
+        }
+        do {
+            let unlocked = try registry.unlockPlugin(code: codeInput)
+            onUnlocked(unlocked)
+            dismiss()
+        } catch let error as ModuleFrameworkError {
+            errorMessage = error.message
+        } catch {
+            errorMessage = L10n.text("兑换码无效，请检查后重试。")
         }
     }
 }

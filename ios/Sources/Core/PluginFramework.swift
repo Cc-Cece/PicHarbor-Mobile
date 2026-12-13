@@ -15,6 +15,8 @@ enum PluginFrameworkConstants {
 
     static let officialNodePluginID = "picharbor.official.node"
     static let officialNodePluginVersion = "1.0.0"
+    /// SHA-256 (lowercase hex) of the normalized unlock code for Official Node (plaintext is never stored in code).
+    static let officialNodeUnlockCodeSha256 = "623e18d25c041cd49463286fbab6264980836d3e99914a5b15b3944513e415e2"
 
     /// Official ECDSA P-256 signing key shared with desktop ModuleSignatureVerifier & harbor_remote.py.
     static let officialSigningKeyID = "picharbor-2026"
@@ -127,6 +129,8 @@ enum ModuleErrorCodes {
     static let moduleAlreadyInstalled = "MODULE_ALREADY_INSTALLED"
     static let settingsInvalid = "MODULE_SETTINGS_INVALID"
     static let archiveInvalid = "MODULE_ARCHIVE_INVALID"
+    static let unlockCodeInvalidFormat = "MODULE_UNLOCK_CODE_INVALID_FORMAT"
+    static let unlockCodeMismatch = "MODULE_UNLOCK_CODE_MISMATCH"
 }
 
 struct ModuleFrameworkError: LocalizedError, Equatable {
@@ -350,7 +354,12 @@ struct ModuleManifest: Codable, Equatable {
     let networkEgress: ModuleNetworkEgressDeclaration?
     let contributions: ModuleContributions?
     let i18n: [String: [String: String]]?
+    // 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+    // Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+    let hiddenByDefault: Bool?
+    let unlockCodeSha256: String?
 
+    var isHiddenByDefault: Bool { hiddenByDefault ?? false }
     var declaredCapabilities: [String] { capabilities ?? [] }
     var settingItems: [ModuleSettingSchemaItem] { contributions?.settings ?? [] }
     var commandItems: [ModuleCommandContribution] { contributions?.commands ?? [] }
@@ -401,6 +410,7 @@ enum ModuleManifestParser {
     private static let moduleIdRegex = try! NSRegularExpression(pattern: "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
     private static let semVerRegex = try! NSRegularExpression(pattern: #"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"#)
     private static let identifierRegex = try! NSRegularExpression(pattern: "^[a-zA-Z][a-zA-Z0-9._-]{0,63}$")
+    private static let sha256HexRegex = try! NSRegularExpression(pattern: "^[0-9a-f]{64}$")
 
     static func loadFromDirectory(
         _ packageDirectory: URL,
@@ -487,6 +497,26 @@ enum ModuleManifestParser {
         try validateExecution(manifest.execution)
         try validateCapabilities(manifest.declaredCapabilities, egress: manifest.networkEgress)
         try validateContributions(manifest.contributions)
+        try validateHiddenPolicy(manifest)
+    }
+
+    private static func validateHiddenPolicy(_ manifest: ModuleManifest) throws {
+        let rawHash = manifest.unlockCodeSha256?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if manifest.isHiddenByDefault {
+            guard !rawHash.isEmpty, matches(sha256HexRegex, rawHash) else {
+                throw ModuleFrameworkError(
+                    code: ModuleErrorCodes.manifestInvalid,
+                    message: L10n.text("隐藏插件缺少有效的解锁码 SHA-256 哈希。")
+                )
+            }
+        } else if !rawHash.isEmpty {
+            guard matches(sha256HexRegex, rawHash) else {
+                throw ModuleFrameworkError(
+                    code: ModuleErrorCodes.manifestInvalid,
+                    message: L10n.text("插件解锁码 SHA-256 哈希格式无效。")
+                )
+            }
+        }
     }
 
     static func validateMobileExecutionLayerPolicy(_ manifest: ModuleManifest) throws {
@@ -1482,6 +1512,156 @@ final class PluginBlacklistStore {
     }
 }
 
+// 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+// Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+enum PluginUnlockCode {
+    static let expectedLength = 8
+    static let minDigitCount = 4
+    static let maxDigitCount = 6
+
+    /// Normalizes user input by stripping all whitespace and uppercasing ASCII letters.
+    static func normalize(_ raw: String) -> String {
+        raw.filter { !$0.isWhitespace }.uppercased()
+    }
+
+    /// Checks whether the normalized code is 8 ASCII alphanumeric characters with 4 to 6 digits.
+    static func isValidFormat(_ raw: String) -> Bool {
+        let normalized = normalize(raw)
+        guard normalized.count == expectedLength else { return false }
+        var digitCount = 0
+        for scalar in normalized.unicodeScalars {
+            if scalar.value >= 0x30 && scalar.value <= 0x39 {
+                digitCount += 1
+            } else if scalar.value >= 0x41 && scalar.value <= 0x5A {
+                continue
+            } else {
+                return false
+            }
+        }
+        return digitCount >= minDigitCount && digitCount <= maxDigitCount
+    }
+
+    /// Computes lowercase hex SHA-256 of the normalized unlock code.
+    static func sha256Hex(for raw: String) -> String {
+        ModuleSignatureVerifier.sha256Hex(Data(normalize(raw).utf8))
+    }
+
+    /// Verifies raw code input against a manifest's lowercase hex SHA-256 unlock hash.
+    static func matches(rawCode: String, expectedSha256: String?) -> Bool {
+        guard let expected = expectedSha256?.trimmingCharacters(in: .whitespacesAndNewlines),
+              expected.count == 64,
+              isValidFormat(rawCode) else {
+            return false
+        }
+        return sha256Hex(for: rawCode) == expected.lowercased()
+    }
+}
+
+private struct PluginHiddenStateDocument: Codable, Equatable {
+    var unlockedPluginIds: [String]
+    var manuallyHiddenPluginIds: [String]
+}
+
+final class PluginHiddenStateStore {
+    private let fileURL: URL
+    private let lock = NSLock()
+
+    init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    func loadUnlockedIDs() -> Set<String> {
+        lock.withLock { Set(readDocumentUnlocked().unlockedPluginIds) }
+    }
+
+    func isUnlocked(_ pluginID: String) -> Bool {
+        lock.withLock { readDocumentUnlocked().unlockedPluginIds.contains(pluginID) }
+    }
+
+    func isManuallyHidden(_ pluginID: String) -> Bool {
+        lock.withLock { readDocumentUnlocked().manuallyHiddenPluginIds.contains(pluginID) }
+    }
+
+    @discardableResult
+    func markUnlocked(_ pluginID: String) throws -> Bool {
+        try lock.withLock {
+            var doc = readDocumentUnlocked()
+            var unlocked = Set(doc.unlockedPluginIds)
+            var hidden = Set(doc.manuallyHiddenPluginIds)
+            let changed = unlocked.insert(pluginID).inserted || hidden.remove(pluginID) != nil
+            if changed {
+                doc.unlockedPluginIds = unlocked.sorted()
+                doc.manuallyHiddenPluginIds = hidden.sorted()
+                try writeDocumentUnlocked(doc)
+            }
+            return changed
+        }
+    }
+
+    @discardableResult
+    func markUnlockedIfNotManuallyHidden(_ pluginID: String) -> Bool {
+        lock.withLock {
+            var doc = readDocumentUnlocked()
+            if doc.manuallyHiddenPluginIds.contains(pluginID) {
+                return false
+            }
+            var unlocked = Set(doc.unlockedPluginIds)
+            if unlocked.insert(pluginID).inserted {
+                doc.unlockedPluginIds = unlocked.sorted()
+                try? writeDocumentUnlocked(doc)
+                return true
+            }
+            return false
+        }
+    }
+
+    @discardableResult
+    func markManuallyHidden(_ pluginID: String) throws -> Bool {
+        try lock.withLock {
+            var doc = readDocumentUnlocked()
+            var unlocked = Set(doc.unlockedPluginIds)
+            var hidden = Set(doc.manuallyHiddenPluginIds)
+            let changed = unlocked.remove(pluginID) != nil || hidden.insert(pluginID).inserted
+            if changed {
+                doc.unlockedPluginIds = unlocked.sorted()
+                doc.manuallyHiddenPluginIds = hidden.sorted()
+                try writeDocumentUnlocked(doc)
+            }
+            return changed
+        }
+    }
+
+    func clear(_ pluginID: String) {
+        lock.withLock {
+            var doc = readDocumentUnlocked()
+            var unlocked = Set(doc.unlockedPluginIds)
+            var hidden = Set(doc.manuallyHiddenPluginIds)
+            let changed = unlocked.remove(pluginID) != nil || hidden.remove(pluginID) != nil
+            if changed {
+                doc.unlockedPluginIds = unlocked.sorted()
+                doc.manuallyHiddenPluginIds = hidden.sorted()
+                try? writeDocumentUnlocked(doc)
+            }
+        }
+    }
+
+    private func readDocumentUnlocked() -> PluginHiddenStateDocument {
+        guard let data = try? Data(contentsOf: fileURL),
+              let doc = try? JSONDecoder().decode(PluginHiddenStateDocument.self, from: data) else {
+            return PluginHiddenStateDocument(unlockedPluginIds: [], manuallyHiddenPluginIds: [])
+        }
+        return doc
+    }
+
+    private func writeDocumentUnlocked(_ doc: PluginHiddenStateDocument) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(doc)
+        try data.write(to: fileURL, options: .atomic)
+    }
+}
+
 struct PluginRegistryRecord: Codable, Equatable {
     let id: String
     let version: String
@@ -1503,11 +1683,15 @@ struct PluginSnapshot: Equatable, Identifiable {
     let settings: [String: AnyCodableValue]
     let internalPrivileges: [PluginInternalPrivilege]
     let disabledReason: String?
+    let isUnlocked: Bool
 
     var id: String { manifest.id }
     var version: String { manifest.version }
     var isOfficial: Bool { manifest.trustTier == ModuleTrustTiers.official }
     var isOfficialNode: Bool { manifest.id == PluginFrameworkConstants.officialNodePluginID }
+    var isHiddenByDefault: Bool { manifest.isHiddenByDefault }
+    var isVisibleInCenter: Bool { !isHiddenByDefault || isUnlocked }
+    var canRehide: Bool { isHiddenByDefault && isUnlocked }
 }
 
 struct PendingPluginImport: Equatable, Identifiable {
@@ -1526,6 +1710,7 @@ final class PluginRegistryManager: ObservableObject {
     static let shared = PluginRegistryManager()
 
     @Published private(set) var plugins: [PluginSnapshot] = []
+    @Published private(set) var visiblePlugins: [PluginSnapshot] = []
     @Published private(set) var pendingImport: PendingPluginImport?
 
     private let rootDirectory: URL
@@ -1534,12 +1719,14 @@ final class PluginRegistryManager: ObservableObject {
     private let registryURL: URL
     private let settingsStore: ModuleSettingsStore
     private let blacklistStore: PluginBlacklistStore
+    private let hiddenStateStore: PluginHiddenStateStore
     private let verifier: ModuleSignatureVerifier
     private let hostApiVersion: String
 
     private var officialNodeState: ModuleLifecycleState = .notEnabled
     private var officialNodeEnabled = false
     private var officialNodeDisabledReason: String?
+    private var officialNodeExistingUser = false
 
     init(
         rootDirectory: URL? = nil,
@@ -1555,6 +1742,7 @@ final class PluginRegistryManager: ObservableObject {
         self.registryURL = base.appendingPathComponent("registry.json")
         self.settingsStore = ModuleSettingsStore(settingsDirectory: base.appendingPathComponent("settings", isDirectory: true))
         self.blacklistStore = PluginBlacklistStore(fileURL: base.appendingPathComponent("blacklist.json"))
+        self.hiddenStateStore = PluginHiddenStateStore(fileURL: base.appendingPathComponent("hidden-state.json"))
         self.verifier = verifier
         self.hostApiVersion = hostApiVersion
 
@@ -1580,16 +1768,66 @@ final class PluginRegistryManager: ObservableObject {
             nextState = .notEnabled
         }
         let nextReason = nextState == .disabled ? unavailableReason?.statusBanner : nil
-        if officialNodeState != nextState || officialNodeEnabled != isOfficialNodeActive || officialNodeDisabledReason != nextReason {
+        let nextExistingUser = isLoggedIn || isOfficialNodeActive || hasBeenEnabledPreviously
+        var unlockedChanged = false
+        if nextExistingUser {
+            unlockedChanged = hiddenStateStore.markUnlockedIfNotManuallyHidden(PluginFrameworkConstants.officialNodePluginID)
+        }
+        if officialNodeState != nextState
+            || officialNodeEnabled != isOfficialNodeActive
+            || officialNodeDisabledReason != nextReason
+            || officialNodeExistingUser != nextExistingUser
+            || unlockedChanged {
             officialNodeState = nextState
             officialNodeEnabled = isOfficialNodeActive
             officialNodeDisabledReason = nextReason
+            officialNodeExistingUser = nextExistingUser
             reload()
         }
     }
 
     func plugin(id: String) -> PluginSnapshot? {
         plugins.first { $0.id == id }
+    }
+
+    @discardableResult
+    func unlockPlugin(code rawCode: String) throws -> PluginSnapshot {
+        guard PluginUnlockCode.isValidFormat(rawCode) else {
+            throw ModuleFrameworkError(
+                code: ModuleErrorCodes.unlockCodeInvalidFormat,
+                message: L10n.text("请输入 8 位字母数字兑换码（含 4–6 位数字）。")
+            )
+        }
+        let codeHash = PluginUnlockCode.sha256Hex(for: rawCode)
+        let matches = plugins.filter { snapshot in
+            snapshot.manifest.isHiddenByDefault &&
+                snapshot.manifest.unlockCodeSha256?.lowercased() == codeHash
+        }
+        guard let firstMatch = matches.first else {
+            throw ModuleFrameworkError(
+                code: ModuleErrorCodes.unlockCodeMismatch,
+                message: L10n.text("兑换码无效，请检查后重试。")
+            )
+        }
+        for match in matches {
+            _ = try hiddenStateStore.markUnlocked(match.id)
+        }
+        reload()
+        guard let unlocked = plugin(id: firstMatch.id) else {
+            throw ModuleFrameworkError(code: ModuleErrorCodes.moduleNotFound, message: L10n.text("未找到指定插件。"))
+        }
+        return unlocked
+    }
+
+    func rehidePlugin(pluginID: String) throws {
+        guard let target = plugin(id: pluginID) else {
+            throw ModuleFrameworkError(code: ModuleErrorCodes.moduleNotFound, message: L10n.text("未找到指定插件。"))
+        }
+        guard target.manifest.isHiddenByDefault else {
+            throw ModuleFrameworkError(code: ModuleErrorCodes.manifestInvalid, message: L10n.text("该插件不支持重新隐藏。"))
+        }
+        _ = try hiddenStateStore.markManuallyHidden(pluginID)
+        reload()
     }
 
     func prepareImport(zipURL: URL) throws -> PendingPluginImport {
@@ -1750,10 +1988,12 @@ final class PluginRegistryManager: ObservableObject {
         try saveRegistryRecords(records)
         try? FileManager.default.removeItem(at: packagesDirectory.appendingPathComponent(pluginID, isDirectory: true))
         settingsStore.delete(moduleID: pluginID)
+        hiddenStateStore.clear(pluginID)
         reload()
     }
 
     func reload() {
+        let unlockedIDs = hiddenStateStore.loadUnlockedIDs()
         var result: [PluginSnapshot] = [buildOfficialNodeSnapshot()]
         for record in loadRegistryRecords() {
             let pkgDir = packagesDirectory.appendingPathComponent(record.id, isDirectory: true)
@@ -1771,6 +2011,7 @@ final class PluginRegistryManager: ObservableObject {
             } else {
                 state = .notEnabled
             }
+            let isUnlocked = !manifest.isHiddenByDefault || unlockedIDs.contains(manifest.id)
             result.append(
                 PluginSnapshot(
                     manifest: manifest,
@@ -1782,15 +2023,20 @@ final class PluginRegistryManager: ObservableObject {
                     installedAtUtc: record.installedAtUtc,
                     settings: settingsStore.loadEffective(manifest: manifest),
                     internalPrivileges: [],
-                    disabledReason: blocked?.reason
+                    disabledReason: blocked?.reason,
+                    isUnlocked: isUnlocked
                 )
             )
         }
         plugins = result
+        visiblePlugins = result.filter(\.isVisibleInCenter)
     }
 
     private func buildOfficialNodeSnapshot() -> PluginSnapshot {
-        PluginSnapshot(
+        let officialID = PluginFrameworkConstants.officialNodePluginID
+        let isUnlocked = hiddenStateStore.isUnlocked(officialID) ||
+            (officialNodeExistingUser && !hiddenStateStore.isManuallyHidden(officialID))
+        return PluginSnapshot(
             manifest: Self.officialNodeManifest(),
             state: officialNodeState,
             enabled: officialNodeEnabled,
@@ -1800,7 +2046,8 @@ final class PluginRegistryManager: ObservableObject {
             installedAtUtc: "pre-registered",
             settings: [:],
             internalPrivileges: Self.officialNodeInternalPrivileges(),
-            disabledReason: officialNodeDisabledReason
+            disabledReason: officialNodeDisabledReason,
+            isUnlocked: isUnlocked
         )
     }
 
@@ -1859,7 +2106,11 @@ final class PluginRegistryManager: ObservableObject {
                 reasonKey: L10n.text("官方节点账号验证、配额查询、托管节点下发与代理出口连接")
             ),
             contributions: ModuleContributions(),
-            i18n: nil
+            i18n: nil,
+            // 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+            // Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+            hiddenByDefault: true,
+            unlockCodeSha256: PluginFrameworkConstants.officialNodeUnlockCodeSha256
         )
     }
 

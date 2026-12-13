@@ -239,4 +239,95 @@ final class PluginFrameworkTests: XCTestCase {
             XCTAssertEqual((error as? ModuleFrameworkError)?.code, ModuleErrorCodes.archiveInvalid)
         }
     }
+
+    func testHiddenPluginFilteringUnlockPersistenceRehideAndExistingOfficialNodeUser() throws {
+        let hostDir = tempRoot.appendingPathComponent("host-hidden")
+        let key = P256.Signing.PrivateKey()
+        let trusted = ModuleTrustedPublicKey.fromP256(keyID: "test-official-2026", publicKey: key.publicKey)
+        let verifier = ModuleSignatureVerifier(keyRing: ModuleTrustKeyRing(trustedKeys: [trusted]))
+        let manager = PluginRegistryManager(rootDirectory: hostDir, verifier: verifier)
+
+        // Official Node is hidden by default for fresh users and exposes only its SHA-256 unlock hash.
+        let official = try XCTUnwrap(manager.plugin(id: PluginFrameworkConstants.officialNodePluginID))
+        XCTAssertTrue(official.isHiddenByDefault)
+        XCTAssertFalse(official.isUnlocked)
+        XCTAssertEqual(official.manifest.unlockCodeSha256, "623e18d25c041cd49463286fbab6264980836d3e99914a5b15b3944513e415e2")
+        XCTAssertFalse(manager.visiblePlugins.contains { $0.id == PluginFrameworkConstants.officialNodePluginID })
+
+        // Unlock code format validation: 8 ASCII alphanumeric chars with 4-6 digits, case/space insensitive.
+        XCTAssertTrue(PluginUnlockCode.isValidFormat(" ab 1234 cd "))
+        XCTAssertTrue(PluginUnlockCode.isValidFormat("a1b2c3d4"))
+        XCTAssertTrue(PluginUnlockCode.isValidFormat("AB123456"))
+        XCTAssertFalse(PluginUnlockCode.isValidFormat("ABC1234"))      // too short
+        XCTAssertFalse(PluginUnlockCode.isValidFormat("ABCD123E"))     // only 3 digits
+        XCTAssertFalse(PluginUnlockCode.isValidFormat("A1234567"))     // 7 digits
+        XCTAssertFalse(PluginUnlockCode.isValidFormat("AB12-345"))     // non-alphanumeric
+
+        // Install a synthetic hidden plugin with a known test unlock code (never Official Node's plaintext).
+        let testCodeHash = PluginUnlockCode.sha256Hex(for: "XY1234ZW")
+        let hiddenManifestObj: [String: Any] = [
+            "schemaVersion": 1,
+            "id": "picharbor.demo.hidden",
+            "name": "Hidden Demo",
+            "version": "1.0.0",
+            "author": "PicHarbor Official",
+            "trustTier": "official",
+            "minHostApiVersion": "1.0",
+            "execution": ["kind": "declarative"],
+            "capabilities": ["status.report"],
+            "hiddenByDefault": true,
+            "unlockCodeSha256": testCodeHash,
+        ]
+        let hiddenManifestData = try JSONSerialization.data(withJSONObject: hiddenManifestObj, options: [.sortedKeys])
+        let hiddenZip = try buildPackageZip(manifestData: hiddenManifestData, signingKey: key)
+        let pending = try manager.prepareImport(zipURL: hiddenZip)
+        _ = try manager.confirmPendingImport(token: pending.token)
+
+        // Hidden plugin is registered but filtered out of visiblePlugins before unlock.
+        XCTAssertNotNil(manager.plugin(id: "picharbor.demo.hidden"))
+        XCTAssertFalse(manager.visiblePlugins.contains { $0.id == "picharbor.demo.hidden" })
+
+        // Mismatching valid-format code fails.
+        XCTAssertThrowsError(try manager.unlockPlugin(code: "ZZ9876YY")) { error in
+            XCTAssertEqual((error as? ModuleFrameworkError)?.code, ModuleErrorCodes.unlockCodeMismatch)
+        }
+
+        // Lowercase + whitespace code normalizes, matches SHA-256, unlocks, and persists across reload.
+        let unlocked = try manager.unlockPlugin(code: " xy 1234 zw ")
+        XCTAssertEqual(unlocked.id, "picharbor.demo.hidden")
+        XCTAssertTrue(unlocked.isUnlocked)
+        XCTAssertTrue(unlocked.canRehide)
+        XCTAssertTrue(manager.visiblePlugins.contains { $0.id == "picharbor.demo.hidden" })
+
+        let reloaded = PluginRegistryManager(rootDirectory: hostDir, verifier: verifier)
+        XCTAssertTrue(reloaded.visiblePlugins.contains { $0.id == "picharbor.demo.hidden" })
+
+        // Re-hide removes it from visiblePlugins and persists across reload until code is entered again.
+        try reloaded.rehidePlugin(pluginID: "picharbor.demo.hidden")
+        XCTAssertFalse(reloaded.visiblePlugins.contains { $0.id == "picharbor.demo.hidden" })
+        let afterRehide = PluginRegistryManager(rootDirectory: hostDir, verifier: verifier)
+        XCTAssertFalse(afterRehide.visiblePlugins.contains { $0.id == "picharbor.demo.hidden" })
+
+        // Existing logged-in / enabled Official Node user sees Official Node directly without entering code.
+        let existingHost = PluginRegistryManager(rootDirectory: tempRoot.appendingPathComponent("host-existing"))
+        XCTAssertFalse(existingHost.visiblePlugins.contains { $0.id == PluginFrameworkConstants.officialNodePluginID })
+        existingHost.syncOfficialNodeState(
+            isLoggedIn: true,
+            isOfficialNodeActive: false,
+            unavailableReason: nil,
+            hasBeenEnabledPreviously: true
+        )
+        XCTAssertTrue(existingHost.visiblePlugins.contains { $0.id == PluginFrameworkConstants.officialNodePluginID })
+
+        // Re-hiding Official Node keeps it hidden even if syncOfficialNodeState runs again.
+        try existingHost.rehidePlugin(pluginID: PluginFrameworkConstants.officialNodePluginID)
+        XCTAssertFalse(existingHost.visiblePlugins.contains { $0.id == PluginFrameworkConstants.officialNodePluginID })
+        existingHost.syncOfficialNodeState(
+            isLoggedIn: true,
+            isOfficialNodeActive: false,
+            unavailableReason: nil,
+            hasBeenEnabledPreviously: true
+        )
+        XCTAssertFalse(existingHost.visiblePlugins.contains { $0.id == PluginFrameworkConstants.officialNodePluginID })
+    }
 }

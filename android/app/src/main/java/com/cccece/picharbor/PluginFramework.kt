@@ -40,6 +40,8 @@ object PluginFrameworkConstants {
 
     const val OFFICIAL_NODE_PLUGIN_ID = "picharbor.official.node"
     const val OFFICIAL_NODE_PLUGIN_VERSION = "1.0.0"
+    /** SHA-256 (lowercase hex) of the normalized unlock code for Official Node (plaintext is never stored in code). */
+    const val OFFICIAL_NODE_UNLOCK_CODE_SHA256 = "623e18d25c041cd49463286fbab6264980836d3e99914a5b15b3944513e415e2"
 
     /** Official ECDSA P-256 signing key shared with desktop ModuleSignatureVerifier & harbor_remote.py. */
     const val OFFICIAL_SIGNING_KEY_ID = "picharbor-2026"
@@ -146,6 +148,8 @@ object ModuleErrorCodes {
     const val MODULE_ALREADY_INSTALLED = "MODULE_ALREADY_INSTALLED"
     const val SETTINGS_INVALID = "MODULE_SETTINGS_INVALID"
     const val ARCHIVE_INVALID = "MODULE_ARCHIVE_INVALID"
+    const val UNLOCK_CODE_INVALID_FORMAT = "MODULE_UNLOCK_CODE_INVALID_FORMAT"
+    const val UNLOCK_CODE_MISMATCH = "MODULE_UNLOCK_CODE_MISMATCH"
 }
 
 class ModuleFrameworkException(
@@ -297,7 +301,11 @@ data class ModuleManifest(
     val capabilities: List<String> = emptyList(),
     val networkEgress: ModuleNetworkEgressDeclaration? = null,
     val contributions: ModuleContributions = ModuleContributions(),
-    val i18n: Map<String, Map<String, String>>? = null
+    val i18n: Map<String, Map<String, String>>? = null,
+    // 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+    // Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+    val hiddenByDefault: Boolean = false,
+    val unlockCodeSha256: String? = null
 ) {
     fun resolveText(
         key: String?,
@@ -348,6 +356,7 @@ object ModuleManifestParser {
     private val MODULE_ID_REGEX = Regex("^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
     private val SEMVER_REGEX = Regex("^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$")
     private val IDENTIFIER_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9._-]{0,63}$")
+    private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
 
     fun loadFromDirectory(packageDirectory: File, hostApiVersion: String = PluginFrameworkConstants.HOST_API_VERSION): ModuleManifest {
         val manifestFile = File(packageDirectory, PluginFrameworkConstants.MANIFEST_FILE_NAME)
@@ -508,7 +517,9 @@ object ModuleManifestParser {
             capabilities = capabilities,
             networkEgress = egress,
             contributions = contributions,
-            i18n = i18n
+            i18n = i18n,
+            hiddenByDefault = root.optBoolean("hiddenByDefault", false),
+            unlockCodeSha256 = root.optNullableString("unlockCodeSha256")
         )
     }
 
@@ -595,6 +606,24 @@ object ModuleManifestParser {
         validateExecution(manifest.execution)
         validateCapabilities(manifest.capabilities, manifest.networkEgress)
         validateContributions(manifest.contributions)
+        validateHiddenPolicy(manifest)
+    }
+
+    private fun validateHiddenPolicy(manifest: ModuleManifest) {
+        val rawHash = manifest.unlockCodeSha256?.trim().orEmpty()
+        if (manifest.hiddenByDefault) {
+            if (rawHash.isEmpty() || !SHA256_HEX_REGEX.matches(rawHash)) {
+                throw ModuleFrameworkException(
+                    ModuleErrorCodes.MANIFEST_INVALID,
+                    "隐藏插件缺少有效的解锁码 SHA-256 哈希。"
+                )
+            }
+        } else if (rawHash.isNotEmpty() && !SHA256_HEX_REGEX.matches(rawHash)) {
+            throw ModuleFrameworkException(
+                ModuleErrorCodes.MANIFEST_INVALID,
+                "插件解锁码 SHA-256 哈希格式无效。"
+            )
+        }
     }
 
     private fun validateExecution(execution: ModuleExecutionSpec) {
@@ -1268,6 +1297,135 @@ class PluginBlacklistStore(private val file: File) {
     }
 }
 
+// 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+// Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+object PluginUnlockCode {
+    const val EXPECTED_LENGTH = 8
+    const val MIN_DIGIT_COUNT = 4
+    const val MAX_DIGIT_COUNT = 6
+
+    /** Normalizes user input by stripping all whitespace and uppercasing ASCII letters. */
+    fun normalize(raw: String): String =
+        raw.filter { !it.isWhitespace() }.uppercase(java.util.Locale.ROOT)
+
+    /** Checks whether the normalized code is 8 ASCII alphanumeric characters with 4 to 6 digits. */
+    fun isValidFormat(raw: String): Boolean {
+        val normalized = normalize(raw)
+        if (normalized.length != EXPECTED_LENGTH) return false
+        var digitCount = 0
+        for (ch in normalized) {
+            when (ch) {
+                in '0'..'9' -> digitCount++
+                in 'A'..'Z' -> Unit
+                else -> return false
+            }
+        }
+        return digitCount in MIN_DIGIT_COUNT..MAX_DIGIT_COUNT
+    }
+
+    /** Computes lowercase hex SHA-256 of the normalized unlock code. */
+    fun sha256Hex(raw: String): String =
+        ModuleSignatureVerifier.sha256Hex(normalize(raw).toByteArray(Charsets.UTF_8))
+
+    /** Verifies raw code input against a manifest's lowercase hex SHA-256 unlock hash. */
+    fun matches(rawCode: String, expectedSha256: String?): Boolean {
+        val expected = expectedSha256?.trim().orEmpty()
+        if (expected.length != 64 || !isValidFormat(rawCode)) return false
+        return sha256Hex(rawCode) == expected.lowercase(java.util.Locale.ROOT)
+    }
+}
+
+class PluginHiddenStateStore(private val file: File) {
+    private val lock = Any()
+
+    private data class StateDoc(
+        val unlockedPluginIds: MutableSet<String> = mutableSetOf(),
+        val manuallyHiddenPluginIds: MutableSet<String> = mutableSetOf()
+    )
+
+    fun loadUnlockedIds(): Set<String> = synchronized(lock) {
+        readDocLocked().unlockedPluginIds.toSet()
+    }
+
+    fun isUnlocked(pluginId: String): Boolean = synchronized(lock) {
+        pluginId in readDocLocked().unlockedPluginIds
+    }
+
+    fun isManuallyHidden(pluginId: String): Boolean = synchronized(lock) {
+        pluginId in readDocLocked().manuallyHiddenPluginIds
+    }
+
+    fun markUnlocked(pluginId: String): Boolean = synchronized(lock) {
+        val doc = readDocLocked()
+        val added = doc.unlockedPluginIds.add(pluginId)
+        val removed = doc.manuallyHiddenPluginIds.remove(pluginId)
+        if (added || removed) writeDocLocked(doc)
+        added || removed
+    }
+
+    fun markUnlockedIfNotManuallyHidden(pluginId: String): Boolean = synchronized(lock) {
+        val doc = readDocLocked()
+        if (pluginId in doc.manuallyHiddenPluginIds) return@synchronized false
+        if (doc.unlockedPluginIds.add(pluginId)) {
+            runCatching { writeDocLocked(doc) }
+            return@synchronized true
+        }
+        false
+    }
+
+    fun markManuallyHidden(pluginId: String): Boolean = synchronized(lock) {
+        val doc = readDocLocked()
+        val removed = doc.unlockedPluginIds.remove(pluginId)
+        val added = doc.manuallyHiddenPluginIds.add(pluginId)
+        if (removed || added) writeDocLocked(doc)
+        removed || added
+    }
+
+    fun clear(pluginId: String) = synchronized(lock) {
+        val doc = readDocLocked()
+        val removedUnlocked = doc.unlockedPluginIds.remove(pluginId)
+        val removedHidden = doc.manuallyHiddenPluginIds.remove(pluginId)
+        if (removedUnlocked || removedHidden) {
+            runCatching { writeDocLocked(doc) }
+        }
+    }
+
+    private fun readDocLocked(): StateDoc {
+        if (!file.exists()) return StateDoc()
+        return runCatching {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val unlocked = mutableSetOf<String>()
+            root.optJSONArray("unlockedPluginIds")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i, "")
+                    if (id.isNotBlank()) unlocked.add(id)
+                }
+            }
+            val hidden = mutableSetOf<String>()
+            root.optJSONArray("manuallyHiddenPluginIds")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i, "")
+                    if (id.isNotBlank()) hidden.add(id)
+                }
+            }
+            StateDoc(unlocked, hidden)
+        }.getOrDefault(StateDoc())
+    }
+
+    private fun writeDocLocked(doc: StateDoc) {
+        file.parentFile?.mkdirs()
+        val obj = JSONObject()
+            .put("unlockedPluginIds", JSONArray(doc.unlockedPluginIds.sorted()))
+            .put("manuallyHiddenPluginIds", JSONArray(doc.manuallyHiddenPluginIds.sorted()))
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(obj.toString(2), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(obj.toString(2), Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+}
+
 data class PluginRegistryRecord(
     val id: String,
     val version: String,
@@ -1309,12 +1467,16 @@ data class PluginSnapshot(
     val installedAtUtc: String,
     val settings: JSONObject,
     val internalPrivileges: List<PluginInternalPrivilege> = emptyList(),
-    val disabledReason: String? = null
+    val disabledReason: String? = null,
+    val isUnlocked: Boolean = true
 ) {
     val id: String get() = manifest.id
     val version: String get() = manifest.version
     val isOfficial: Boolean get() = manifest.trustTier == ModuleTrustTiers.OFFICIAL
     val isOfficialNode: Boolean get() = manifest.id == PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID
+    val isHiddenByDefault: Boolean get() = manifest.hiddenByDefault
+    val isVisibleInCenter: Boolean get() = !isHiddenByDefault || isUnlocked
+    val canRehide: Boolean get() = isHiddenByDefault && isUnlocked
 }
 
 data class PendingPluginImport(
@@ -1338,10 +1500,14 @@ class PluginRegistryManager(
     private val stagingDir = File(rootDir, "staging")
     private val settingsStore = ModuleSettingsStore(File(rootDir, "settings"))
     private val blacklistStore = PluginBlacklistStore(File(rootDir, "blacklist.json"))
+    private val hiddenStateStore = PluginHiddenStateStore(File(rootDir, "hidden-state.json"))
     private val registryFile = File(rootDir, "registry.json")
 
     private val _plugins = MutableStateFlow<List<PluginSnapshot>>(emptyList())
     val plugins: StateFlow<List<PluginSnapshot>> = _plugins.asStateFlow()
+
+    private val _visiblePlugins = MutableStateFlow<List<PluginSnapshot>>(emptyList())
+    val visiblePlugins: StateFlow<List<PluginSnapshot>> = _visiblePlugins.asStateFlow()
 
     private val _pendingImport = MutableStateFlow<PendingPluginImport?>(null)
     val pendingImport: StateFlow<PendingPluginImport?> = _pendingImport.asStateFlow()
@@ -1349,6 +1515,7 @@ class PluginRegistryManager(
     private var officialNodeState: ModuleLifecycleState = ModuleLifecycleState.NOT_ENABLED
     private var officialNodeEnabled: Boolean = false
     private var officialNodeDisabledReason: String? = null
+    private var officialNodeExistingUser: Boolean = false
 
     init {
         rootDir.mkdirs()
@@ -1372,15 +1539,58 @@ class PluginRegistryManager(
         val nextReason = if (nextState == ModuleLifecycleState.DISABLED) {
             unavailableReason?.statusBanner()
         } else null
-        if (officialNodeState != nextState || officialNodeEnabled != isOfficialNodeActive || officialNodeDisabledReason != nextReason) {
+        val nextExistingUser = isLoggedIn || isOfficialNodeActive || hasBeenEnabledPreviously
+        val unlockedChanged = if (nextExistingUser) {
+            hiddenStateStore.markUnlockedIfNotManuallyHidden(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)
+        } else false
+        if (officialNodeState != nextState ||
+            officialNodeEnabled != isOfficialNodeActive ||
+            officialNodeDisabledReason != nextReason ||
+            officialNodeExistingUser != nextExistingUser ||
+            unlockedChanged
+        ) {
             officialNodeState = nextState
             officialNodeEnabled = isOfficialNodeActive
             officialNodeDisabledReason = nextReason
+            officialNodeExistingUser = nextExistingUser
             reloadLocked()
         }
     }
 
     fun pluginById(id: String): PluginSnapshot? = _plugins.value.firstOrNull { it.id == id }
+
+    suspend fun unlockPlugin(rawCode: String): PluginSnapshot = gate.withLock {
+        if (!PluginUnlockCode.isValidFormat(rawCode)) {
+            throw ModuleFrameworkException(
+                ModuleErrorCodes.UNLOCK_CODE_INVALID_FORMAT,
+                "请输入 8 位字母数字兑换码（含 4–6 位数字）。"
+            )
+        }
+        val codeHash = PluginUnlockCode.sha256Hex(rawCode)
+        val matches = _plugins.value.filter { snapshot ->
+            snapshot.manifest.hiddenByDefault &&
+                snapshot.manifest.unlockCodeSha256?.lowercase(java.util.Locale.ROOT) == codeHash
+        }
+        val firstMatch = matches.firstOrNull()
+            ?: throw ModuleFrameworkException(
+                ModuleErrorCodes.UNLOCK_CODE_MISMATCH,
+                "兑换码无效，请检查后重试。"
+            )
+        matches.forEach { hiddenStateStore.markUnlocked(it.id) }
+        reloadLocked()
+        _plugins.value.firstOrNull { it.id == firstMatch.id }
+            ?: throw ModuleFrameworkException(ModuleErrorCodes.MODULE_NOT_FOUND, "未找到指定插件。")
+    }
+
+    suspend fun rehidePlugin(pluginId: String) = gate.withLock {
+        val target = _plugins.value.firstOrNull { it.id == pluginId }
+            ?: throw ModuleFrameworkException(ModuleErrorCodes.MODULE_NOT_FOUND, "未找到指定插件。")
+        if (!target.manifest.hiddenByDefault) {
+            throw ModuleFrameworkException(ModuleErrorCodes.MANIFEST_INVALID, "该插件不支持重新隐藏。")
+        }
+        hiddenStateStore.markManuallyHidden(pluginId)
+        reloadLocked()
+    }
 
     suspend fun prepareImport(zipStream: InputStream): PendingPluginImport = gate.withLock {
         cleanupPendingLocked()
@@ -1531,6 +1741,7 @@ class PluginRegistryManager(
         saveRegistryRecords(records)
         File(packagesDir, pluginId).deleteRecursively()
         settingsStore.delete(pluginId)
+        hiddenStateStore.clear(pluginId)
         reloadLocked()
     }
 
@@ -1539,6 +1750,7 @@ class PluginRegistryManager(
     }
 
     private fun reloadLocked() {
+        val unlockedIds = hiddenStateStore.loadUnlockedIds()
         val list = mutableListOf<PluginSnapshot>()
         list.add(buildOfficialNodeSnapshot())
 
@@ -1556,6 +1768,7 @@ class PluginRegistryManager(
                 else -> ModuleLifecycleState.NOT_ENABLED
             }
             val effectiveSettings = settingsStore.loadEffective(manifest)
+            val isUnlocked = !manifest.hiddenByDefault || manifest.id in unlockedIds
             list.add(
                 PluginSnapshot(
                     manifest = manifest,
@@ -1567,15 +1780,20 @@ class PluginRegistryManager(
                     installedAtUtc = record.installedAtUtc,
                     settings = effectiveSettings,
                     internalPrivileges = emptyList(),
-                    disabledReason = blocked?.reason
+                    disabledReason = blocked?.reason,
+                    isUnlocked = isUnlocked
                 )
             )
         }
         _plugins.value = list
+        _visiblePlugins.value = list.filter { it.isVisibleInCenter }
     }
 
     private fun buildOfficialNodeSnapshot(): PluginSnapshot {
         val manifest = officialNodeManifest()
+        val officialId = PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID
+        val isUnlocked = hiddenStateStore.isUnlocked(officialId) ||
+            (officialNodeExistingUser && !hiddenStateStore.isManuallyHidden(officialId))
         return PluginSnapshot(
             manifest = manifest,
             state = officialNodeState,
@@ -1586,7 +1804,8 @@ class PluginRegistryManager(
             installedAtUtc = "pre-registered",
             settings = JSONObject(),
             internalPrivileges = officialNodeInternalPrivileges(),
-            disabledReason = officialNodeDisabledReason
+            disabledReason = officialNodeDisabledReason,
+            isUnlocked = isUnlocked
         )
     }
 
@@ -1658,7 +1877,11 @@ class PluginRegistryManager(
                 allowedHosts = emptyList(),
                 reasonKey = "官方节点账号验证、配额查询、托管节点下发与代理出口连接"
             ),
-            contributions = ModuleContributions()
+            contributions = ModuleContributions(),
+            // 免责声明：隐藏插件的解锁码仅为可见性门槛，本地校验可被逆向提取；通过逆向、提取解锁码等方式显示或使用隐藏插件，属使用者自行行为，由此产生的任何后果由使用者自行承担，作者不承担责任。
+            // Disclaimer: Hidden-plugin unlock codes are strictly a visibility gate and local verification can be reverse-engineered or extracted; revealing or using a hidden plugin via reverse engineering, code extraction, or similar means is solely the user's own act, and the user assumes all resulting consequences with no liability to the author.
+            hiddenByDefault = true,
+            unlockCodeSha256 = PluginFrameworkConstants.OFFICIAL_NODE_UNLOCK_CODE_SHA256
         )
 
         fun officialNodeInternalPrivileges(): List<PluginInternalPrivilege> = listOf(

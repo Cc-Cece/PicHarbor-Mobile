@@ -27,7 +27,8 @@ import org.json.JSONObject
 
 @Composable
 fun PluginCenterScreen(vm: HarborViewModel, data: HarborUiData) {
-    val plugins by vm.graph.plugins.plugins.collectAsState()
+    val plugins by vm.graph.plugins.visiblePlugins.collectAsState()
+    var showingUnlockDialog by remember { mutableStateOf(false) }
     val pendingImport by vm.graph.plugins.pendingImport.collectAsState()
     val officialState by vm.graph.officialNode.state.collectAsState()
     val library by vm.graph.proxy.library.collectAsState()

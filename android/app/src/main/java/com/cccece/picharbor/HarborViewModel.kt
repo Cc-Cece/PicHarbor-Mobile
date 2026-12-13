@@ -90,6 +90,26 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
             pluginImportError="${error.message}（${error.code}）"
         }
     }
+    fun unlockPlugin(code:String,onResult:(String?)->Unit)=action {
+        try {
+            val unlocked=withContext(Dispatchers.IO){graph.plugins.unlockPlugin(code)}
+            message="已解锁：${unlocked.manifest.name}"
+            onResult(null)
+        } catch (error: ModuleFrameworkException) {
+            onResult(error.message)
+        } catch (_: Exception) {
+            onResult("兑换码无效，请检查后重试。")
+        }
+    }
+    fun rehidePlugin(pluginId:String,origin:String)=action {
+        try {
+            withContext(Dispatchers.IO){graph.plugins.rehidePlugin(pluginId)}
+            message="插件已重新隐藏"
+            backFrom(origin)
+        } catch (error: ModuleFrameworkException) {
+            pluginImportError="${error.message}（${error.code}）"
+        }
+    }
     fun uninstallPlugin(pluginId:String,origin:String)=action {
         try {
             withContext(Dispatchers.IO){graph.plugins.uninstallPlugin(pluginId)}
