@@ -1340,3 +1340,22 @@ PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名�
 已备份判定模式|Backed-Up Match Mode
 宽松（默认）|Relaxed (Default)
 宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。|Relaxed: skips any photo whose content is unchanged if backed up under any policy. Strict: requires a backup under the current quality and policy; changing policy causes incremental and automatic backups to re-upload.
+当前范围没有待认领的本地照片。|No local photos in the current scope are waiting to be claimed.
+云端认领完成：已认领 {0} 项，剩余 {1} 项待备份|Cloud claim complete: {0} claimed, {1} remaining to back up
+当前登录已通过官方内置节点连接|Signed in via the official built-in node
+当前登录已通过已启用的代理连接|Signed in via the enabled proxy
+当前未启用代理，正在直连 Google；若无法加载，请先启用官方节点或代理配置。|No proxy is enabled; connecting to Google directly. If it fails to load, enable the official node or a proxy profile first.
+代理节点当前不可用，已尝试直连 Google；若无法访问，请检查节点设置后重试。|The proxy node is unavailable; tried connecting to Google directly. If it still fails, check the node settings and retry.
+当前 iOS 版本低于 17，登录页面暂不支持内置代理，已尝试直连 Google；若无法加载，请升级系统或使用系统代理。|This iOS version is below 17, so the sign-in page cannot use the built-in proxy yet; tried connecting to Google directly. If it fails to load, update iOS or use a system proxy.
+正在准备代理连接…|Preparing proxy connection…
+部分选择|Partially selected
+拉取|Fetch
+正在认领云端照片… {0}/{1}（已认领 {2}）|Claiming cloud photos… {0}/{1} ({2} claimed)
+已有照片在 Google 相册？可先认领云端记录，跳过重复上传。|Already have photos in Google Photos? Claim the cloud records first to skip re-uploading.
+开始认领|Start claiming
+开始增量备份|Start incremental backup
+开始全量备份|Start full backup
+本地原图 {0} 项 · 将跳过已备份 {1} 项 · iCloud 未下载 {2} 项|{0} local originals · {1} already backed up will be skipped · {2} not downloaded from iCloud
+将逐项核对云端并补备份缺失（本地原图 {0} 项 · iCloud 未下载 {1} 项）|Each item will be checked against the cloud and missing ones backed up ({0} local originals · {1} not downloaded from iCloud)
+保存范围|Save scope
+范围已保存，是否现在开始增量备份？|Scope saved. Start incremental backup now?
