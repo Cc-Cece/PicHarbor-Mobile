@@ -15,6 +15,16 @@ android {
         targetSdk = 36
         versionCode = 28
         versionName = "2.0.3"
+        val buildCommit = providers.gradleProperty("picharborBuildCommit")
+            .orElse(providers.environmentVariable("PICHARBOR_BUILD_COMMIT"))
+            .getOrElse("")
+            .trim()
+        val buildDate = providers.gradleProperty("picharborBuildDate")
+            .orElse(providers.environmentVariable("PICHARBOR_BUILD_DATE"))
+            .getOrElse("")
+            .trim()
+        buildConfigField("String", "BUILD_COMMIT", "\"${buildCommit.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "BUILD_DATE", "\"${buildDate.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }

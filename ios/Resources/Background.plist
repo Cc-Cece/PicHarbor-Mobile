@@ -12,4 +12,6 @@
   <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string><string>zh-Hant-HK</string><string>yue-Hant-HK</string></array>
   <key>UIBackgroundModes</key><array><string>processing</string><string>fetch</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>com.cccece.picharbor.processing</string></array>
+  <key>PicHarborBuildCommit</key><string>$(PICHARBOR_BUILD_COMMIT)</string>
+  <key>PicHarborBuildDate</key><string>$(PICHARBOR_BUILD_DATE)</string>
 </dict></plist>

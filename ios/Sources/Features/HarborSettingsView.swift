@@ -375,6 +375,29 @@ struct DiagnosticsView: View {
     }
 }
 
+enum AppVersionInfo {
+    static func versionDisplay(info: [String: Any]? = Bundle.main.infoDictionary) -> String {
+        let shortVersion = (info?["CFBundleShortVersionString"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let buildNumber = (info?["CFBundleVersion"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if shortVersion.isEmpty { return buildNumber }
+        if buildNumber.isEmpty { return shortVersion }
+        return "\(shortVersion) (\(buildNumber))"
+    }
+
+    static func buildMetadataLine(info: [String: Any]? = Bundle.main.infoDictionary) -> String? {
+        let commit = sanitizedBuildValue(info?["PicHarborBuildCommit"] as? String)
+        let date = sanitizedBuildValue(info?["PicHarborBuildDate"] as? String)
+        let parts = [commit, date].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private static func sanitizedBuildValue(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        if trimmed.hasPrefix("$(") && trimmed.hasSuffix(")") { return nil }
+        return trimmed
+    }
+}
+
 private struct AboutView: View {
     @EnvironmentObject private var model: HarborModel
     @ObservedObject private var remote = RemoteServices.shared
@@ -385,7 +408,12 @@ private struct AboutView: View {
                 VStack(spacing: 12) {
                     Image("PicHarborBrand").resizable().scaledToFit().frame(width: 64, height: 64).accessibilityHidden(true)
                     Text("PicHarbor").font(.largeTitle.bold())
-                    Text(L10n.text("开发版 {0}", [String(describing: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")])).foregroundStyle(.secondary)
+                    VStack(spacing: 4) {
+                        Text(L10n.text("开发版 {0}", [AppVersionInfo.versionDisplay()])).foregroundStyle(.secondary)
+                        if let buildMeta = AppVersionInfo.buildMetadataLine() {
+                            Text(buildMeta).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     if let update = remote.update, (update["build"] as? Int ?? 0) > (Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0") ?? 0),
                        let address = update["url"] as? String, address.hasPrefix("https://"), let url = URL(string: address) { Link(L10n.text("发现新版本"), destination: url) }
                 }.frame(maxWidth: .infinity).padding(.vertical, 24)

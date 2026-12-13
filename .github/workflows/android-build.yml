@@ -35,7 +35,11 @@ jobs:
               "$DEBUG_KEYSTORE_PATH" "$DEBUG_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           fi
       - name: Build without private release key or tests
-        run: gradle :app:assembleDebug "-PbuildPython=$(which python)" --console=plain
+        run: |
+          set -euo pipefail
+          BUILD_COMMIT=$(git rev-parse --short=7 HEAD)
+          BUILD_DATE=$(date -u +%Y-%m-%d)
+          gradle :app:assembleDebug "-PbuildPython=$(which python)" "-PpicharborBuildCommit=$BUILD_COMMIT" "-PpicharborBuildDate=$BUILD_DATE" --console=plain
       - name: Inspect bundled runtime and licenses
         run: python tools/inspect_release.py --apk app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4

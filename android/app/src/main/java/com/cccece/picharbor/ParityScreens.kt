@@ -473,16 +473,33 @@ fun DiagnosticsScreen(vm:HarborViewModel,data:HarborUiData,onExport:()->Unit) {
     }
 }
 
+internal fun formatAboutVersion(versionName:String,versionCode:Int):String {
+    val cleanName=versionName.trim()
+    return if(cleanName.isEmpty()) versionCode.toString() else "$cleanName ($versionCode)"
+}
+
+internal fun formatAboutBuildMeta(commit:String,date:String):String? {
+    val parts=listOf(commit.trim(),date.trim()).filter{it.isNotEmpty()}
+    return if(parts.isEmpty()) null else parts.joinToString(" · ")
+}
+
 @Composable
 fun AboutScreen(vm:HarborViewModel,data:HarborUiData) {
     val remoteUpdate by vm.graph.remote.update.collectAsState()
     val context=LocalView.current.context
+    val versionDisplay=formatAboutVersion(BuildConfig.VERSION_NAME,BuildConfig.VERSION_CODE)
+    val buildMeta=formatAboutBuildMeta(BuildConfig.BUILD_COMMIT,BuildConfig.BUILD_DATE)
     ProductPage("关于",vm) {
         ProductSection {
             Column(Modifier.fillMaxWidth().padding(vertical=32.dp,horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Image(androidx.compose.ui.res.painterResource(R.drawable.picharbor_brand),contentDescription=null,modifier=Modifier.size(64.dp))
                 Text("PicHarbor",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-                LText("开发版 ${BuildConfig.VERSION_NAME}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    LText("开发版 $versionDisplay",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(buildMeta!=null) {
+                        Text(buildMeta,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 remoteUpdate?.takeIf{it.optInt("build",0)>BuildConfig.VERSION_CODE}?.let{update->TextButton(onClick={val url=update.optString("url");if(url.startsWith("https://"))context.openProductIntent(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}){LText("发现新版本")}}
             }
         }

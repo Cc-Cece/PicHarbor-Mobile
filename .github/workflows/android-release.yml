@@ -44,7 +44,11 @@ jobs:
           python tools/verify_signing.py --keystore "$PICHARBOR_KEYSTORE"
           python tools/verify_engine.py
       - name: Build and test the release APK
-        run: gradle :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease "-PbuildPython=$(which python)" --console=plain
+        run: |
+          set -euo pipefail
+          BUILD_COMMIT=$(git rev-parse --short=7 HEAD)
+          BUILD_DATE=$(date -u +%Y-%m-%d)
+          gradle :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease "-PbuildPython=$(which python)" "-PpicharborBuildCommit=$BUILD_COMMIT" "-PpicharborBuildDate=$BUILD_DATE" --console=plain
       - name: Retain test and lint reports
         if: success() || failure()
         uses: actions/upload-artifact@v4

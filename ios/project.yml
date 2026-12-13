@@ -35,6 +35,8 @@ settings:
     CODE_SIGN_IDENTITY: ""
     MARKETING_VERSION: "2.0.3"
     CURRENT_PROJECT_VERSION: "59"
+    PICHARBOR_BUILD_COMMIT: ""
+    PICHARBOR_BUILD_DATE: ""
 
 targets:
   PicHarbor:
