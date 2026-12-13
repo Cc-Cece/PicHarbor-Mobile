@@ -39,8 +39,11 @@ class OfficialNodeAndroidGuardTests(unittest.TestCase):
 
     def test_settings_entry_consent_disclosure_and_zero_config_exposure(self):
         mgmt = self._read(SRC / "ParityManagementScreens.kt")
-        self.assertIn('SettingsRow("官方节点"', mgmt)
-        self.assertIn('vm.navigate("official-node")', mgmt)
+        settings_block = mgmt[mgmt.index("fun UnifiedSettingsScreen("):mgmt.index("fun ActivityScreen(")]
+        self.assertIn('SettingsRow("插件中心"', settings_block)
+        self.assertIn('vm.navigate("plugin-center")', settings_block)
+        self.assertNotIn('SettingsRow("官方节点"', settings_block)
+        self.assertNotIn('vm.navigate("official-node")', settings_block)
         self.assertIn("vm.graph.proxy.userProfiles()", mgmt)
         self.assertIn("!ProxyManager.isOfficialManaged(", mgmt)
 

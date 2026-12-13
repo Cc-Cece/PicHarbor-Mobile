@@ -26,8 +26,11 @@ class OfficialNodeIOSGuardTests(unittest.TestCase):
 
     def test_settings_entry_consent_disclosure_and_zero_config_exposure(self):
         settings = self._read("Sources/Features/HarborSettingsView.swift")
-        self.assertIn('OfficialNodeView()', settings)
-        self.assertIn('L10n.text("官方节点")', settings)
+        settings_block = settings[settings.index("struct HarborSettingsView"):settings.index("struct BackupPreferencesView")]
+        self.assertIn("PluginCenterView()", settings_block)
+        self.assertIn('L10n.text("插件中心")', settings_block)
+        self.assertNotIn("OfficialNodeView()", settings_block)
+        self.assertNotIn('L10n.text("官方节点")', settings_block)
 
         view = self._read("Sources/Features/OfficialNodeView.swift")
         self.assertIn("域名、字节数、成功/失败类别、延迟、上传参数、格式/大小/实况标记、文件名哈希、账号截断哈希", view)

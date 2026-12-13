@@ -19,6 +19,9 @@ private val LocalTranslation=staticCompositionLocalOf<(String)->String>{{it}}
 fun localize(value:String):String=LocalTranslation.current(value)
 
 @Composable
+fun rememberLocalizer():(String)->String=LocalTranslation.current
+
+@Composable
 fun LIcon(imageVector:androidx.compose.ui.graphics.vector.ImageVector,contentDescription:String?,modifier:Modifier=Modifier,
     tint:Color=androidx.compose.material3.LocalContentColor.current) {
     androidx.compose.material3.Icon(imageVector,contentDescription?.let{LocalTranslation.current(it)},modifier,tint)

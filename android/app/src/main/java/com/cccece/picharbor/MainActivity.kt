@@ -46,6 +46,7 @@ class MainActivity:ComponentActivity() {
         else if(result.resultCode==Activity.RESULT_FIRST_USER)model.say("Google 暂未接受此登录环境，请稍后重试")
     }
     private val proxyFile=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)model.afterAction{model.importProxyFile(uri)}}
+    private val pluginFile=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)model.afterAction{model.importPluginZip(uri)}}
     private val picker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->if(uris.isNotEmpty())model.afterAction{model.importFiles(uris)}}
     private val tree=registerForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->if(uri!=null)model.afterAction{model.addTree(uri)}}
     private val report=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri ->
@@ -67,6 +68,7 @@ class MainActivity:ComponentActivity() {
         model.restoreNavigation(savedInstanceState?.getString("mobile_navigation"))
         enableEdgeToEdge()
         model.proxyFilePicker={proxyFile.launch(arrayOf("*/*"))}
+        model.pluginFilePicker={pluginFile.launch(arrayOf("application/zip","application/octet-stream","*/*"))}
         model.scanner={image->if(image)qrImage.launch("image/*") else qrCamera.launch(Intent(this,QrScannerActivity::class.java))}
         if(savedInstanceState!=null)reportRange=LogRange(savedInstanceState.getLong("log_start",Long.MIN_VALUE),savedInstanceState.getLong("log_end",Long.MAX_VALUE),savedInstanceState.getString("log_zone")?:java.time.ZoneId.systemDefault().id)
         if(intent.getBooleanExtra("open_history",false))model.tab("activity")

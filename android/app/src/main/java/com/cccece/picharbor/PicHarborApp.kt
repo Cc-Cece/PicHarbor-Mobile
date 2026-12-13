@@ -86,6 +86,7 @@ class AppGraph(val app:Application,val engineReady:Boolean) {
         telemetryQueue=OfficialNodeTelemetryQueue(File(app.noBackupFilesDir,"official-telemetry-queue.json")),
         onNotice={msg->backup.notice.value=msg}
     )
+    val plugins=PluginRegistryManager.create(app)
     val scheduler=Scheduler(this)
     fun refreshProfile(account:String,force:Boolean=false)=scope.launch {
         if(account.isBlank()||!profileLock.tryLock())return@launch

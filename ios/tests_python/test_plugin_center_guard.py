@@ -1,0 +1,139 @@
+"""Offline guard & contract verification tests for Plugin Center on iOS.
+
+Verifies unified plugin architecture alignment with desktop-framework:
+- Settings page exposes ONLY Plugin Center and no direct Official Node entry.
+- Official Node is pre-registered as an official plugin with explicit internal privilege disclosure.
+- Manifest fields and official ECDSA P-256 public key align with desktop ModuleSignatureVerifier & harbor_remote.py.
+- Import verification rejects unsigned, tampered, untrusted, native_process, and js_sandbox packages.
+- Permission confirmation sheet lists declared capabilities before installation commits.
+- Tri-lingual localization covers Plugin Center keys and uses 'Plugin Center' in English.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PluginCenterIOSGuardTests(unittest.TestCase):
+    def _read(self, rel: str) -> str:
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+    def test_settings_has_only_plugin_center_and_no_direct_official_node_entry(self):
+        settings = self._read("Sources/Features/HarborSettingsView.swift")
+        settings_block = settings[settings.index("struct HarborSettingsView"):settings.index("struct BackupPreferencesView")]
+        self.assertIn("PluginCenterView()", settings_block)
+        self.assertIn('L10n.text("插件中心")', settings_block)
+        self.assertNotIn("OfficialNodeView()", settings_block)
+        self.assertNotIn('L10n.text("官方节点")', settings_block)
+
+        proxy_prefs = self._read("Sources/Features/ProxyPreferencesView.swift")
+        self.assertNotIn("OfficialNodeView()", proxy_prefs)
+
+    def test_official_node_appears_as_preregistered_plugin_with_explicit_privileges(self):
+        fw = self._read("Sources/Core/PluginFramework.swift")
+        view = self._read("Sources/Features/PluginCenterView.swift")
+
+        self.assertIn('static let officialNodePluginID = "picharbor.official.node"', fw)
+        self.assertIn("static func officialNodeManifest() -> ModuleManifest", fw)
+        self.assertIn("var result: [PluginSnapshot] = [buildOfficialNodeSnapshot()]", fw)
+        for privilege_id in (
+            "host.proxy.managed_profile",
+            "host.credentials.secure_token",
+            "host.login_webview.proxy_route",
+            "host.telemetry.anonymized_upload",
+        ):
+            self.assertIn(privilege_id, fw)
+
+        self.assertIn("if plugin.isOfficialNode", view)
+        self.assertIn("OfficialNodeView {", view)
+        self.assertIn('L10n.text("官方插件内部能力特权")', view)
+        self.assertIn('L10n.text("官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。")', view)
+
+    def test_manifest_alignment_and_ecdsa_public_key_match_desktop(self):
+        fw = self._read("Sources/Core/PluginFramework.swift")
+        for field in (
+            "schemaVersion",
+            "nameKey",
+            "descriptionKey",
+            "trustTier",
+            "minHostApiVersion",
+            "networkEgress",
+            "contributions",
+            "supportedLayers",
+            "i18n",
+        ):
+            self.assertIn(field, fw)
+
+        self.assertIn('static let officialSigningKeyID = "picharbor-2026"', fw)
+        self.assertIn('static let officialPublicKeyX = "iuedfHRaV44kApnWvkzd4I8845b5jR3fF-J4ZhT-4d8"', fw)
+        self.assertIn('static let officialPublicKeyY = "VnI6wfaBJwEcODfDuEm8Hw1ck7ucrVV6xfMRma3YH2U"', fw)
+        self.assertIn("P256.Signing.PublicKey(rawRepresentation:", fw)
+        self.assertIn("P256.Signing.ECDSASignature(derRepresentation:", fw)
+        self.assertIn("static func isStrictDerEcdsaSignature(", fw)
+        self.assertIn("static func computePackageFileHashes(", fw)
+
+    def test_import_rejection_paths_and_permission_confirmation_flow(self):
+        fw = self._read("Sources/Core/PluginFramework.swift")
+        view = self._read("Sources/Features/PluginCenterView.swift")
+
+        for code in (
+            'static let signatureMissing = "MODULE_SIGNATURE_MISSING"',
+            'static let signatureKey = "MODULE_SIGNATURE_KEY"',
+            'static let signatureFormat = "MODULE_SIGNATURE_FORMAT"',
+            'static let signatureInvalid = "MODULE_SIGNATURE_INVALID"',
+            'static let signaturePayloadMismatch = "MODULE_SIGNATURE_PAYLOAD_MISMATCH"',
+            'static let packageIntegrityFailed = "MODULE_PACKAGE_INTEGRITY_FAILED"',
+            'static let unsupportedExecutionLayer = "MODULE_UNSUPPORTED_EXECUTION_LAYER"',
+            'static let archiveInvalid = "MODULE_ARCHIVE_INVALID"',
+        ):
+            self.assertIn(code, fw)
+
+        self.assertIn('L10n.text("移动端不支持原生进程层插件，无法安装。")', fw)
+        self.assertIn('L10n.text("移动端本轮暂不支持 JS 沙箱层插件，无法安装。")', fw)
+        self.assertIn("ModuleExecutionLayers.nativeProcess", fw)
+        self.assertIn("ModuleExecutionLayers.jsSandbox", fw)
+
+        # Two-phase import with permission confirmation sheet before install commits
+        self.assertIn("func prepareImport(zipURL:", fw)
+        self.assertIn("func confirmPendingImport(token:", fw)
+        self.assertIn("func cancelPendingImport()", fw)
+        self.assertIn("struct PluginImportConfirmationSheet", view)
+        self.assertIn('L10n.text("确认安装插件并授予权限")', view)
+        self.assertIn('L10n.text("声明的宿主能力与权限")', view)
+        self.assertIn("registry.confirmPendingImport(token:", view)
+        self.assertIn("registry.cancelPendingImport()", view)
+        self.assertIn(".fileImporter(isPresented: $importing, allowedContentTypes: [.zip]", view)
+
+        # Settings schema renderer & remote_server boundary disclosure
+        self.assertIn("PluginSchemaSettingsSection(", view)
+        self.assertIn('L10n.text("服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。")', view)
+
+    def test_trilingual_localization_and_xctest_coverage(self):
+        en = self._read("Resources/en.lproj/Localizable.strings")
+        zh = self._read("Resources/zh-Hans.lproj/Localizable.strings")
+        hk = self._read("Resources/zh-Hant-HK.lproj/Localizable.strings")
+        yue = self._read("Resources/yue-Hant-HK.lproj/Localizable.strings")
+        self.assertIn('"插件中心" = "Plugin Center";', en)
+        self.assertIn('"插件中心" = "插件中心";', zh)
+        self.assertIn('"插件中心" = "插件中心";', hk)
+        self.assertIn('"插件中心" = "插件中心";', yue)
+
+        for content in (en, zh, hk, yue):
+            self.assertIn('"导入插件包 (.zip)" = ', content)
+            self.assertIn('"确认安装插件并授予权限" = ', content)
+            self.assertIn('"官方插件内部能力特权" = ', content)
+            self.assertIn('"移动端不支持原生进程层插件，无法安装。" = ', content)
+
+        tests = self._read("Tests/PluginFrameworkTests.swift")
+        for expected in (
+            "testOfficialNodeIsPreRegisteredWithExplicitInternalPrivileges",
+            "testSignatureVerificationRejectsUnsignedTamperedUntrustedKeyAndInvalidDer",
+            "testImportRejectsNativeProcessAndJsSandboxExecutionLayers",
+            "testImportAcceptsSignedDeclarativePluginAfterPermissionConfirmationAndPersistsSettings",
+            "testImportAcceptsSignedRemoteServerPluginAndRejectsZipSlip",
+        ):
+            self.assertIn(expected, tests)
+
+
+if __name__ == "__main__":
+    unittest.main()

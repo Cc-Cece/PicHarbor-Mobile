@@ -22,7 +22,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun OfficialNodeScreen(vm: HarborViewModel, data: HarborUiData) {
+fun OfficialNodeScreen(
+    vm: HarborViewModel,
+    data: HarborUiData,
+    footerContent: (@Composable ColumnScope.() -> Unit)? = null
+) {
     val officialNode = vm.graph.officialNode
     val state by officialNode.state.collectAsState()
     val library by vm.graph.proxy.library.collectAsState()
@@ -285,6 +289,7 @@ fun OfficialNodeScreen(vm: HarborViewModel, data: HarborUiData) {
                 }
             }
         }
+        footerContent?.invoke(this)
     }
 
     if (state.fallbackAlert.isNotEmpty()) {

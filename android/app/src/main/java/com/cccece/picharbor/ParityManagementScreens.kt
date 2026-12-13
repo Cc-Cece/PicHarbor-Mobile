@@ -47,7 +47,7 @@ fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()-
             SettingsRow("备份范围",icon=Icons.Outlined.Folder,onClick={vm.navigate("folders")})
             SettingsRow("网络与后台",icon=Icons.Outlined.Wifi,onClick={vm.navigate("network")})
             SettingsRow("应用内代理",icon=Icons.Outlined.Public,onClick={vm.navigate("proxy")})
-            SettingsRow("官方节点",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
+            SettingsRow("插件中心",icon=Icons.Outlined.Extension,onClick={vm.navigate("plugin-center")})
             SettingsRow("活动记录",icon=Icons.Outlined.Archive,onClick={vm.navigate("archive-settings")})
             SettingsRow("传输到电脑",icon=Icons.Outlined.Computer,onClick={vm.navigate("live-link")})
         }
@@ -164,7 +164,6 @@ fun ProxyScreen(vm:HarborViewModel,data:HarborUiData) {
     ProductPage("应用内代理",vm) {
         ProductSection(footer="仅用于 PicHarbor 连接 Google，不影响其他应用。") {ToggleRow("仅代理 PicHarbor","",data.settings.proxyEnabled,enabled=!vm.busy&&!testing){vm.setBoolean("proxyEnabled",it)}}
         ProductSection {
-            SettingsRow("官方节点",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
             SettingsRow("配置与订阅",icon=Icons.Outlined.List,onClick={vm.navigate("proxy-profiles")})
             proxy.profile()?.let{ active ->
                 ProductValue("正在使用",active.getString("name"),false)
@@ -208,7 +207,7 @@ fun ProxyProfilesScreen(vm:HarborViewModel,data:HarborUiData) {
         val officialProfile=vm.graph.proxy.officialManagedProfile()
         if(managedActive&&officialProfile!=null) {
             ProductSection {
-                SettingsRow(officialProfile.getString("name"),"当前正在使用官方节点，切换到下方自有配置将停用官方节点。",icon=Icons.Outlined.VerifiedUser,onClick={vm.navigate("official-node")})
+                SettingsRow(officialProfile.getString("name"),"当前正在使用官方节点，切换到下方自有配置将停用官方节点。",icon=Icons.Outlined.VerifiedUser,onClick={vm.showPlugin(PluginFrameworkConstants.OFFICIAL_NODE_PLUGIN_ID)})
             }
         }
         ProductSection("已保存的配置", "支持 Clash Meta 配置，最多保存 20 份，每份最多 64 个节点。") {

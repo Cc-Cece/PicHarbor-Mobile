@@ -1,10 +1,15 @@
 import SwiftUI
 
-struct OfficialNodeView: View {
+struct OfficialNodeView<PluginFooter: View>: View {
     @ObservedObject private var language = LanguagePreferences.shared
     @ObservedObject private var officialNode = OfficialNodeManager.shared
     @ObservedObject private var proxy = ProxyManager.shared
     @EnvironmentObject private var model: HarborModel
+    private let pluginFooter: PluginFooter
+
+    init(@ViewBuilder pluginFooter: () -> PluginFooter) {
+        self.pluginFooter = pluginFooter()
+    }
 
     private enum AuthMode: String, CaseIterable, Identifiable {
         case register, login
@@ -33,6 +38,7 @@ struct OfficialNodeView: View {
             } else {
                 authSections
             }
+            pluginFooter
         }
         .navigationTitle(L10n.text("官方节点"))
         .navigationBarTitleDisplayMode(.inline)
@@ -259,5 +265,11 @@ struct OfficialNodeView: View {
         if usage.isNeverExpires { return L10n.text("永不过期") }
         let date = Date(timeIntervalSince1970: Double(usage.expiryTime) / 1000.0)
         return L10n.date(date, date: .medium, time: .short)
+    }
+}
+
+extension OfficialNodeView where PluginFooter == EmptyView {
+    init() {
+        self.pluginFooter = EmptyView()
     }
 }

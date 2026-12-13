@@ -1150,3 +1150,196 @@ iCloud 未下载 {0} 项|iCloud not downloaded ({0})
 采集项目：域名、字节数、成功/失败类别、延迟、上传参数、格式/大小/实况标记、文件名哈希、账号截断哈希。|Collected: domain, bytes, success/failure category, latency, upload parameters, format/size/Live Photo flag, filename hash, and truncated account hash.
 重新登录|Sign In Again
 需要重新验证|Re-authentication Required
+JS 沙箱|JS Sandbox
+PicHarbor 官方托管内置节点插件，提供免配置中转连接与匿名连接遥测。|Official PicHarbor managed built-in node plugin providing zero-config relay connectivity and anonymized connection telemetry.
+{0}（{1}）|{0} ({1})
+下拉设置项至少需要一个选项。|A select setting must define at least one option.
+下拉设置项需要字符串选项值。|A select setting expects a string option value.
+下拉选项值缺失或重复。|Select options contain a missing or duplicate value.
+下拉选项定义格式无效。|Select option definition format is invalid.
+下拉选项缺少显示标签。|A select option is missing its display label.
+不支持的插件清单版本。|Unsupported plugin manifest schemaVersion.
+不支持的插件设置类型。|Unsupported plugin setting type.
+不支持的网络出口协议。|Unsupported network egress protocol.
+事件订阅|Event Subscribe
+事件订阅主题无效。|Invalid event subscription topic.
+仅支持本地导入经官方 ECDSA 副署验证的 .zip 插件包。移动端支持声明式与服务器遥控层插件，原生进程层与 JS 沙箱层将被拒绝安装。|Only local .zip plugin packages with an official ECDSA countersignature are supported. Mobile accepts declarative and remote server layers; native process and JS sandbox packages are rejected.
+作者|Author
+作者：{0}|Author: {0}
+保存插件设置|Save Plugin Settings
+保存插件设置失败，请重试。|Failed to save plugin settings. Please try again.
+信任层级|Trust Tier
+信任层级：{0}|Trust Tier: {0}
+允许插件修改并保存自身的持久化设置。|Allows the plugin to modify and persist its own settings.
+允许插件向宿主上报健康状态与运行摘要。|Allows the plugin to report health status and runtime summaries to the host.
+允许插件向宿主输出结构化运行日志。|Allows the plugin to emit structured runtime logs to the host.
+允许插件声明并使用网络出口或代理通道能力。|Allows the plugin to declare and use network egress or proxy channel capabilities.
+允许插件注册声明的命令入口。|Allows the plugin to register declared command entries.
+允许插件订阅宿主公开的运行事件。|Allows the plugin to subscribe to public host runtime events.
+允许插件读取自身的持久化设置。|Allows the plugin to read its own persisted settings.
+写入设置|Write Settings
+匿名上传连接遥测|Anonymized Upload Telemetry
+卸载|Uninstall
+卸载插件|Uninstall Plugin
+卸载插件失败，请重试。|Failed to uninstall plugin. Please try again.
+卸载此插件？|Uninstall this plugin?
+原生进程|Native Process
+受信任公钥坐标长度无效。|Trusted public key coordinate length is invalid.
+受管代理配置通道|Managed Proxy Profile Channel
+启用插件|Enable Plugin
+命令注册|Register Commands
+命令贡献 ID 格式无效。|Invalid command contribution ID format.
+命令贡献 ID 重复。|Duplicate command contribution ID.
+命令贡献项定义格式无效。|Invalid command contribution definition format.
+在 Google 账号网页登录时自动将流量路由至已激活的官方节点。|Automatically routes Google account WebView sign-in traffic through the active official node.
+声明了 networkEgress 但未请求 network.egress 能力。|Manifest specifies networkEgress without requesting the network.egress capability.
+声明式|Declarative
+声明的命令|Declared Commands
+声明的宿主能力与权限|Declared Host Capabilities & Permissions
+备份范围已保存|Backup scope saved
+存在未知的插件设置项。|Unknown plugin setting key.
+安装插件失败，请重试。|Failed to install plugin. Please try again.
+官方|Official
+官方 ECDSA 副署验签失败，插件包可能已被篡改。|Official ECDSA countersignature verification failed. The package may have been tampered with.
+官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。|Official plugins hold the internal host privileges listed above. They are explicitly disclosed here without hiding privilege boundaries.
+官方插件内部能力特权|Official Plugin Internal Privileges
+官方节点启停由官方节点控制器管理。|Official Node enable/disable is managed by the Official Node controller.
+官方节点插件已预注册，不能通过导入包覆盖。|The Official Node plugin is pre-registered and cannot be overwritten by an imported package.
+官方节点账号验证、配额查询、托管节点下发与代理出口连接|Official node authentication, quota checks, managed profile provisioning, and proxy egress connections.
+官方预注册插件不支持卸载。|Pre-registered official plugins cannot be uninstalled.
+宿主安全令牌存储|Host Secure Token Storage
+导入插件包 (.zip)|Import Plugin Package (.zip)
+将移除插件包文件与本地保存的插件设置。|This removes the plugin package files and locally saved plugin settings.
+已停止|Stopped
+已安装插件|Installed Plugins
+已校验文件数|Verified Files
+已校验文件数：{0}|Verified Files: {0}
+已签名的载荷不是合法 JSON。|Signed payload is not valid JSON.
+开关设置项需要布尔值。|Boolean setting expects a true or false value.
+异常|Crashed
+当前仅允许安装通过官方副署验证的插件包。|Only officially countersigned plugin packages can be installed.
+待确认的插件导入已失效，请重新选择文件。|Pending plugin import has expired. Please select the file again.
+必填插件设置项不能为空。|Required plugin setting cannot be empty.
+必填文本设置项不能为空。|Required text setting cannot be empty.
+所选值不在允许的选项范围内。|Selected value is not among the allowed options.
+所选文件不是有效的 ZIP 插件包。|The selected file is not a valid ZIP plugin package.
+执行层|Execution Layer
+执行层：{0}|Execution Layer: {0}
+提示：服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。|Note: Remote server layer plugins currently support registration and lifecycle state management only; the server remote-control protocol is not yet implemented.
+插件 ID|Plugin ID
+插件 ID 格式无效。|Invalid plugin ID format.
+插件 ID：{0}|Plugin ID: {0}
+插件不存在或已被卸载。|Plugin does not exist or has been uninstalled.
+插件中心|Plugin Center
+插件作者信息缺失或超过长度限制。|Plugin author is missing or exceeds the maximum length.
+插件信任层级无效。|Invalid plugin trustTier.
+插件信息|Plugin Info
+插件包不允许包含符号链接。|Plugin packages must not contain symbolic links.
+插件包文件完整性校验失败，文件内容已被篡改。|Package file integrity verification failed. One or more files were modified.
+插件包文件数量与签名清单不匹配，存在缺失或未签名文件。|Package file count does not match the signed inventory. Missing or extra unsigned files detected.
+插件包缺少 module.json 清单文件。|Plugin package is missing module.json.
+插件包缺少官方副署文件 signature.json，已拒绝安装。|Plugin package is missing the official countersignature file signature.json. Installation rejected.
+插件压缩包 CRC 校验失败。|Plugin archive CRC checksum verification failed.
+插件压缩包使用了不支持的压缩方式。|Plugin archive uses an unsupported compression method.
+插件压缩包包含非法路径，已拒绝解压。|Plugin archive contains an unsafe path. Extraction rejected.
+插件压缩包存在路径穿越风险，已拒绝解压。|Plugin archive path traversal detected. Extraction rejected.
+插件压缩包文件头损坏。|Plugin archive local file header is corrupted.
+插件压缩包文件数据越界。|Plugin archive entry data is out of bounds.
+插件压缩包文件数量超出安全上限。|Plugin archive entry count exceeds the safety limit.
+插件压缩包目录结构损坏。|Plugin archive central directory is corrupted.
+插件压缩包解压后体积超出安全上限。|Plugin archive uncompressed size exceeds the safety limit.
+插件压缩包解压失败。|Failed to decompress plugin archive.
+插件名称|Plugin Name
+插件名称缺失或超过长度限制。|Plugin name is missing or exceeds the maximum length.
+插件声明了未知的宿主能力。|Plugin declares an unknown host capability.
+插件声明的宿主能力。|Host capability declared by the plugin.
+插件导入失败，请确认文件为有效的 .zip 插件包。|Plugin import failed. Confirm the file is a valid .zip plugin package.
+插件已停用：{0}|Plugin stopped: {0}
+插件已卸载|Plugin uninstalled
+插件已启用：{0}|Plugin enabled: {0}
+插件已安装：{0}|Plugin installed: {0}
+插件执行层声明无效。|Invalid plugin execution layer declaration.
+插件操作未完成|Plugin Action Failed
+插件支持的执行层列表中存在未知项。|Manifest supportedLayers contains an unknown execution layer.
+插件最低宿主 API 版本格式无效。|Invalid minHostApiVersion format.
+插件清单 JSON 格式无效。|Invalid JSON format in module.json.
+插件清单 module.json 体积超过上限。|Manifest module.json exceeds the maximum allowed size.
+插件清单内容为空。|Manifest JSON is empty.
+插件清单缺少 execution 字段。|Manifest is missing the execution field.
+插件版本号不符合语义化版本规范。|Plugin version is not a valid semantic version.
+插件状态|Plugin Status
+插件状态更新失败，请重试。|Failed to update plugin state. Please try again.
+插件能力声明存在重复项。|Manifest contains duplicate capability declarations.
+插件设置|Plugin Settings
+插件设置字段类型不受支持。|Unsupported plugin setting field type.
+插件设置字段缺少显示标签。|Plugin setting field is missing a display label.
+插件设置已保存|Plugin settings saved
+插件设置数值范围无效。|Invalid numeric range for plugin setting.
+插件设置文本长度范围无效。|Invalid string length range for plugin setting.
+插件设置键名格式无效。|Invalid plugin setting key format.
+插件设置键名重复。|Duplicate plugin setting key.
+插件详情|Plugin Details
+数值大于允许的最大值。|Value exceeds the maximum allowed.
+数值小于允许的最小值。|Value is below the minimum allowed.
+数值设置项必须是有限数字。|Numeric setting must be a finite number.
+数值设置项需要有效数字。|Numeric setting expects a valid number.
+整数设置项必须输入整数。|Integer setting requires a whole number.
+整数设置项需要整数值。|Integer setting expects an integer value.
+文本设置项需要字符串值。|Text setting expects a string value.
+文本长度短于最小限制。|Text is shorter than the minimum length.
+文本长度超过最大限制。|Text exceeds the maximum length.
+无法读取所选插件压缩包。|Could not read the selected plugin archive.
+无法读取插件清单 module.json。|Could not read module.json from the package.
+日志上报|Logging
+显示密文|Show secret
+最低宿主 API|Min Host API
+服务器遥控|Remote Server
+服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。|Remote server layer plugins currently support registration and lifecycle state management only; the server remote-control protocol is not yet implemented.
+未启用|Not enabled
+未找到指定插件。|Plugin not found.
+未能读取所选插件压缩包。|Could not read the selected plugin archive.
+框架状态|Framework State
+没有待确认的插件导入任务。|No pending plugin import to confirm.
+版本|Version
+版本：{0}|Version: {0}
+状态上报|Status Report
+登录网页代理路由|Login WebView Proxy Routing
+目标主机：{0}|Allowed Hosts: {0}
+确认安装|Confirm & Install
+确认安装插件并授予权限|Confirm Plugin Install & Permissions
+移动端不支持原生进程层插件，无法安装。|Native process layer plugins are not supported on mobile. Installation rejected.
+移动端仅支持声明式与服务器遥控层插件。|Mobile only supports declarative and remote server layer plugins.
+移动端本轮暂不支持 JS 沙箱层插件，无法安装。|JS sandbox layer plugins are not supported on mobile in this release. Installation rejected.
+第三方|Third-party
+签名不符合严格的 DER ECDSA/SHA-256 格式规范。|Signature does not conform to strict DER ECDSA/SHA-256 format.
+签名信封缺少 key_id、payload 或 signature 字段。|Signature envelope is missing key_id, payload, or signature.
+签名密钥|Signing Key
+签名密钥无权签发官方插件，已拒绝安装。|Signing key is not authorized for official plugins. Installation rejected.
+签名密钥未受官方信任，已拒绝安装。|Signing key is not trusted by PicHarbor. Installation rejected.
+签名密钥：{0}|Signing Key: {0}
+签名数据 Base64 解码失败。|Failed to Base64-decode signature bytes.
+签名文件 signature.json 格式无效，已拒绝安装。|Invalid signature.json format. Installation rejected.
+签名文件哈希清单必须覆盖 module.json 及全部包内文件。|Signed file hash inventory must cover module.json and all package files.
+签名载荷 Base64 解码失败。|Failed to Base64-decode signature payload.
+签名载荷元数据与插件清单不一致，已拒绝安装。|Signed payload metadata does not match module.json. Installation rejected.
+签名载荷缺少文件哈希清单。|Signed payload is missing the file hash inventory.
+经注册页明示同意后，采集本地哈希脱敏后的上传连接统计数据。|Collects locally hashed, anonymized upload connection metrics after explicit consent during registration.
+网络出口|Network Egress
+网络出口主机|Egress Hosts
+网络出口协议|Egress Protocols
+网络协议：{0}|Protocols: {0}
+能力与权限声明|Capabilities & Permissions
+自动写入并切换隐藏的官方托管代理配置，不影响用户自有代理列表。|Automatically writes and activates a hidden managed proxy profile without affecting user proxy profiles.
+被禁用|Disabled
+解析插件包失败，请检查文件是否为有效的 ZIP 插件包。|Failed to parse plugin package. Check that the file is a valid ZIP plugin archive.
+设置项定义格式无效。|Invalid setting schema definition.
+该插件已安装，请先卸载旧版本后再导入。|This plugin is already installed. Uninstall the existing version before importing.
+该插件已被安全策略禁用。|This plugin is blocked by security policy.
+该插件未申请任何宿主能力。|This plugin does not request any host capabilities.
+该插件需要更高的宿主 API 版本，当前移动端版本不兼容。|This plugin requires a newer host API version that is incompatible with this mobile app.
+请先在官方节点详情页登录或注册账号|Sign in or register in Official Node details first.
+读取设置|Read Settings
+运行中|Running
+运行状态|State
+通过系统安全存储（Keystore / 钥匙串）持久化官方节点登录会话令牌。|Persists the official node session token in system secure storage (Keystore / Keychain).
+隐藏密文|Hide secret

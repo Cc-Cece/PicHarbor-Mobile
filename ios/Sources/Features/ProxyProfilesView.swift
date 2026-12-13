@@ -30,7 +30,7 @@ struct ProxyProfilesView: View {
             if !status.isEmpty { Section { Text(status).font(.footnote).textSelection(.enabled) } }
             if proxy.isOfficialManagedActive, let official = proxy.officialManagedProfile {
                 Section {
-                    NavigationLink { OfficialNodeView() } label: {
+                    NavigationLink { PluginDetailView(pluginID: PluginFrameworkConstants.officialNodePluginID) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(official.name, systemImage: "bolt.shield.fill")
                             Text(L10n.text("当前正在使用官方节点，切换到下方自有配置将停用官方节点。"))

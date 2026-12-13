@@ -31,7 +31,6 @@ struct ProxyPreferencesView: View {
                 Text(L10n.text("仅用于 PicHarbor 连接 Google，不影响其他应用。")).font(.footnote).foregroundStyle(.secondary)
             }
             Section {
-                NavigationLink { OfficialNodeView() } label: { Label(L10n.text("官方节点"), systemImage: "bolt.shield") }
                 NavigationLink { ProxyProfilesView() } label: { Label(L10n.text("配置与订阅"), systemImage: "list.bullet.rectangle") }
                 if let profile = proxy.library.profiles.first(where: { $0.id == proxy.library.activeID }) {
                     if profile.isOfficialManaged {

@@ -1,0 +1,153 @@
+"""Offline guard & contract verification tests for Plugin Center on Android.
+
+Verifies unified plugin architecture alignment with desktop-framework:
+- Settings page exposes ONLY Plugin Center and no direct Official Node entry.
+- Official Node is pre-registered as an official plugin with explicit internal privilege disclosure.
+- Manifest fields and official ECDSA P-256 public key align with desktop ModuleSignatureVerifier & harbor_remote.py.
+- Import verification rejects unsigned, tampered, untrusted, native_process, and js_sandbox packages.
+- Permission confirmation dialog lists declared capabilities before installation commits.
+- Tri-lingual localization has zero missing keys and uses 'Plugin Center' in English.
+"""
+import json
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "app/src/main/java/com/cccece/picharbor"
+TEST = ROOT / "app/src/test/java/com/cccece/picharbor"
+sys.path.insert(0, str(ROOT / "tools"))
+import localization_inventory as inv
+
+
+class PluginCenterAndroidGuardTests(unittest.TestCase):
+    def _read(self, path: Path) -> str:
+        return path.read_text(encoding="utf-8")
+
+    def test_settings_has_only_plugin_center_and_no_direct_official_node_entry(self):
+        mgmt = self._read(SRC / "ParityManagementScreens.kt")
+        settings_block = mgmt[mgmt.index("fun UnifiedSettingsScreen("):mgmt.index("fun ActivityScreen(")]
+        self.assertIn('SettingsRow("插件中心"', settings_block)
+        self.assertIn('vm.navigate("plugin-center")', settings_block)
+        self.assertNotIn('SettingsRow("官方节点"', settings_block)
+        self.assertNotIn('vm.navigate("official-node")', settings_block)
+
+        proxy_block = mgmt[mgmt.index("fun ProxyScreen("):mgmt.index("fun ProxyProfilesScreen(")]
+        self.assertNotIn('SettingsRow("官方节点"', proxy_block)
+        self.assertNotIn('vm.navigate("official-node")', proxy_block)
+
+        nav = self._read(SRC / "MobileNavigation.kt")
+        self.assertIn('PluginCenter("plugin-center")', nav)
+        self.assertIn('PluginDetail("plugin-detail")', nav)
+        self.assertNotIn('OfficialNode("official-node")', nav)
+
+    def test_official_node_appears_as_preregistered_plugin_with_explicit_privileges(self):
+        fw = self._read(SRC / "PluginFramework.kt")
+        screen = self._read(SRC / "PluginCenterScreen.kt")
+
+        self.assertIn('const val OFFICIAL_NODE_PLUGIN_ID = "picharbor.official.node"', fw)
+        self.assertIn("fun officialNodeManifest(): ModuleManifest", fw)
+        self.assertIn("list.add(buildOfficialNodeSnapshot())", fw)
+        for privilege_id in (
+            "host.proxy.managed_profile",
+            "host.credentials.secure_token",
+            "host.login_webview.proxy_route",
+            "host.telemetry.anonymized_upload",
+        ):
+            self.assertIn(privilege_id, fw)
+
+        self.assertIn("PluginListRow(", screen)
+        self.assertIn("if (plugin.isOfficialNode)", screen)
+        self.assertIn("OfficialNodeScreen(", screen)
+        self.assertIn("官方插件内部能力特权", screen)
+        self.assertIn("官方插件享有上述宿主内部特权，此处如实明示，不隐藏权限边界。", screen)
+
+    def test_manifest_alignment_and_ecdsa_public_key_match_desktop(self):
+        fw = self._read(SRC / "PluginFramework.kt")
+        for field in (
+            "schemaVersion",
+            "nameKey",
+            "descriptionKey",
+            "trustTier",
+            "minHostApiVersion",
+            "networkEgress",
+            "contributions",
+            "supportedLayers",
+            "i18n",
+        ):
+            self.assertIn(field, fw)
+
+        # Official P-256 key coordinates shared with desktop ModuleSignatureVerifier & harbor_remote.py
+        self.assertIn('const val OFFICIAL_SIGNING_KEY_ID = "picharbor-2026"', fw)
+        self.assertIn('const val OFFICIAL_PUBLIC_KEY_X = "iuedfHRaV44kApnWvkzd4I8845b5jR3fF-J4ZhT-4d8"', fw)
+        self.assertIn('const val OFFICIAL_PUBLIC_KEY_Y = "VnI6wfaBJwEcODfDuEm8Hw1ck7ucrVV6xfMRma3YH2U"', fw)
+        self.assertIn("SHA256withECDSA", fw)
+        self.assertIn("secp256r1", fw)
+        self.assertIn("fun isStrictDerEcdsaSignature(", fw)
+        self.assertIn("fun computePackageFileHashes(", fw)
+
+    def test_import_rejection_paths_and_permission_confirmation_flow(self):
+        fw = self._read(SRC / "PluginFramework.kt")
+        screen = self._read(SRC / "PluginCenterScreen.kt")
+        vm = self._read(SRC / "HarborViewModel.kt")
+        activity = self._read(SRC / "MainActivity.kt")
+
+        # Signature & integrity rejection paths
+        for code in (
+            'const val SIGNATURE_MISSING = "MODULE_SIGNATURE_MISSING"',
+            'const val SIGNATURE_KEY = "MODULE_SIGNATURE_KEY"',
+            'const val SIGNATURE_FORMAT = "MODULE_SIGNATURE_FORMAT"',
+            'const val SIGNATURE_INVALID = "MODULE_SIGNATURE_INVALID"',
+            'const val SIGNATURE_PAYLOAD_MISMATCH = "MODULE_SIGNATURE_PAYLOAD_MISMATCH"',
+            'const val PACKAGE_INTEGRITY_FAILED = "MODULE_PACKAGE_INTEGRITY_FAILED"',
+            'const val UNSUPPORTED_EXECUTION_LAYER = "MODULE_UNSUPPORTED_EXECUTION_LAYER"',
+            'const val ARCHIVE_INVALID = "MODULE_ARCHIVE_INVALID"',
+        ):
+            self.assertIn(code, fw)
+
+        # Execution layer boundary: native_process and js_sandbox rejected
+        self.assertIn("移动端不支持原生进程层插件，无法安装。", fw)
+        self.assertIn("移动端本轮暂不支持 JS 沙箱层插件，无法安装。", fw)
+        self.assertIn("ModuleExecutionLayers.NATIVE_PROCESS", fw)
+        self.assertIn("ModuleExecutionLayers.JS_SANDBOX", fw)
+
+        # Two-phase import with permission confirmation UI before install commits
+        self.assertIn("suspend fun prepareImport(", fw)
+        self.assertIn("suspend fun confirmPendingImport(", fw)
+        self.assertIn("suspend fun cancelPendingImport(", fw)
+        self.assertIn("PluginImportConfirmationDialog(", screen)
+        self.assertIn("确认安装插件并授予权限", screen)
+        self.assertIn("声明的宿主能力与权限", screen)
+        self.assertIn("vm.confirmPluginImport(", screen)
+        self.assertIn("vm.cancelPluginImport()", screen)
+        self.assertIn("model.importPluginZip(uri)", activity)
+        self.assertIn("fun importPluginZip(", vm)
+
+        # Settings schema renderer & remote_server boundary disclosure
+        self.assertIn("PluginSchemaSettingsSection(", screen)
+        self.assertIn("服务器遥控层插件本轮仅支持注册与状态管理，暂未实现与服务器的遥控协议。", screen)
+
+    def test_trilingual_localization_and_junit_coverage(self):
+        en = json.loads((ROOT / "app/src/main/assets/localization/en.json").read_text(encoding="utf-8"))
+        hk = json.loads((ROOT / "app/src/main/assets/localization/yue-Hant-HK.json").read_text(encoding="utf-8"))
+        self.assertEqual(en.get("插件中心"), "Plugin Center")
+        self.assertEqual(hk.get("插件中心"), "插件中心")
+        self.assertEqual(set(en.keys()), set(hk.keys()))
+
+        for path in (SRC / "PluginFramework.kt", SRC / "PluginCenterScreen.kt", SRC / "ParityManagementScreens.kt", SRC / "HarborViewModel.kt"):
+            missing = [s for s in inv.strings(self._read(path)) if s not in en]
+            self.assertEqual(missing, [], f"Missing translations in {path.name}")
+
+        tests = self._read(TEST / "PluginFrameworkTest.kt")
+        for expected in (
+            "officialNodeIsPreRegisteredWithExplicitInternalPrivileges",
+            "signatureVerificationRejectsUnsignedTamperedUntrustedKeyAndInvalidDer",
+            "importRejectsNativeProcessAndJsSandboxExecutionLayers",
+            "importAcceptsSignedDeclarativePluginAfterPermissionConfirmationAndPersistsSettings",
+            "importAcceptsSignedRemoteServerPluginAndRejectsZipSlip",
+        ):
+            self.assertIn(expected, tests)
+
+
+if __name__ == "__main__":
+    unittest.main()

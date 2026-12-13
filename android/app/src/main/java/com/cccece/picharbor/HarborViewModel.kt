@@ -54,6 +54,51 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     var scanResults by mutableStateOf(listOf<String>());private set
     var scanner:(Boolean)->Unit={}
     var proxyFilePicker:()->Unit={}
+    var pluginFilePicker:()->Unit={}
+    var pluginImportError by mutableStateOf("");private set
+    fun clearPluginImportError(){pluginImportError=""}
+    fun importPluginZip(uri:Uri)=action {
+        try {
+            withContext(Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
+                    graph.plugins.prepareImport(stream)
+                } ?: throw ModuleFrameworkException(ModuleErrorCodes.ARCHIVE_INVALID, "无法读取所选插件压缩包。")
+            }
+            pluginImportError=""
+        } catch (error: ModuleFrameworkException) {
+            pluginImportError="${error.message}（${error.code}）"
+        } catch (_: Exception) {
+            pluginImportError="插件导入失败，请确认文件为有效的 .zip 插件包。"
+        }
+    }
+    fun confirmPluginImport(token:String)=action {
+        try {
+            val installed=withContext(Dispatchers.IO){graph.plugins.confirmPendingImport(token)}
+            message="插件已安装：${installed.manifest.name}"
+        } catch (error: ModuleFrameworkException) {
+            pluginImportError="${error.message}（${error.code}）"
+        }
+    }
+    fun cancelPluginImport()=action {
+        withContext(Dispatchers.IO){graph.plugins.cancelPendingImport()}
+    }
+    fun setPluginEnabled(pluginId:String,enabled:Boolean)=action {
+        try {
+            val updated=withContext(Dispatchers.IO){graph.plugins.setPluginEnabled(pluginId,enabled)}
+            message=if(updated.enabled)"插件已启用：${updated.manifest.name}" else "插件已停用：${updated.manifest.name}"
+        } catch (error: ModuleFrameworkException) {
+            pluginImportError="${error.message}（${error.code}）"
+        }
+    }
+    fun uninstallPlugin(pluginId:String,origin:String)=action {
+        try {
+            withContext(Dispatchers.IO){graph.plugins.uninstallPlugin(pluginId)}
+            message="插件已卸载"
+            backFrom(origin)
+        } catch (error: ModuleFrameworkException) {
+            pluginImportError="${error.message}（${error.code}）"
+        }
+    }
     fun importProxyFile(uri:Uri)=proxyAction {
         val text=withContext(Dispatchers.IO){
             getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
@@ -76,8 +121,8 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     private val stacks=MobilePage.roots.associateWith{mutableListOf<MobileNavigationEntry>()}
     private val tabEntries=mutableMapOf<MobilePage,MobileNavigationEntry>()
     var selectedTab by mutableStateOf(MobilePage.Photos);private set
-    private fun entry()=MobileNavigationEntry(MobilePage.from(page),activeMediaId,inspectedItem,inspectedJob.value,inspectedProfile,batchStatus,batchArchived,pageKey)
-    private fun restore(entry:MobileNavigationEntry){page=entry.page.route;pageKey=entry.key;activeMediaId=entry.media;inspectedItem=entry.item;inspectedJob.value=entry.job;inspectedProfile=entry.profile;batchStatus=entry.status;batchArchived=entry.archived}
+    private fun entry()=MobileNavigationEntry(MobilePage.from(page),activeMediaId,inspectedItem,inspectedJob.value,inspectedProfile,batchStatus,batchArchived,pageKey,inspectedPlugin)
+    private fun restore(entry:MobileNavigationEntry){page=entry.page.route;pageKey=entry.key;activeMediaId=entry.media;inspectedItem=entry.item;inspectedJob.value=entry.job;inspectedProfile=entry.profile;batchStatus=entry.status;batchArchived=entry.archived;inspectedPlugin=entry.plugin}
     val activePageKeys get()=buildSet {
         add(pageKey)
         MobilePage.roots.forEach{root->stacks.getValue(root).forEach{add(it.key)};if(root!=selectedTab)tabEntries[root]?.let{add(it.key)}}
@@ -128,7 +173,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     }
     private var navigationRestored=false
     fun navigationSnapshot():String {
-        fun json(e:MobileNavigationEntry)=JSONObject().put("page",e.page.route).put("media",e.media).put("item",e.item).put("job",e.job).put("profile",e.profile).put("status",e.status).put("archived",e.archived).put("key",e.key)
+        fun json(e:MobileNavigationEntry)=JSONObject().put("page",e.page.route).put("media",e.media).put("item",e.item).put("job",e.job).put("profile",e.profile).put("status",e.status).put("archived",e.archived).put("key",e.key).put("plugin",e.plugin)
         val tabs=JSONObject();val history=JSONObject()
         MobilePage.roots.forEach { root ->
             tabs.put(root.route,json(if(root==selectedTab)entry() else tabEntries[root]?:MobileNavigationEntry(root)))
@@ -143,7 +188,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         if(value.isNullOrBlank())return
         runCatching {
             val data=JSONObject(value);if(data.optInt("schema")!=1)return
-            fun entry(data:JSONObject)=MobileNavigationEntry(MobilePage.from(data.getString("page")),data.optString("media"),data.optString("item"),data.optString("job"),data.optString("profile"),data.optString("status","all"),data.optBoolean("archived"),data.optString("key").ifBlank{UUID.randomUUID().toString()})
+            fun entry(data:JSONObject)=MobileNavigationEntry(MobilePage.from(data.getString("page")),data.optString("media"),data.optString("item"),data.optString("job"),data.optString("profile"),data.optString("status","all"),data.optBoolean("archived"),data.optString("key").ifBlank{UUID.randomUUID().toString()},data.optString("plugin"))
             val restoredTabs=MobilePage.roots.associateWith{entry(data.getJSONObject("tabs").getJSONObject(it.route))}
             val restoredStacks=MobilePage.roots.associateWith{root->val a=data.getJSONObject("history").getJSONArray(root.route);(0 until a.length()).map{entry(a.getJSONObject(it))}}
             val root=MobilePage.from(data.getString("selected"));require(root.root)
@@ -349,6 +394,8 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     fun setAlbumSync(enabled:Boolean)=action {graph.preferences.string("albumMode",if(enabled)"folder" else "none");graph.scheduler.configure()}
     var inspectedProfile by mutableStateOf("");private set
     fun showProfile(id:String){navigate("proxy-profile");inspectedProfile=id}
+    var inspectedPlugin by mutableStateOf("");private set
+    fun showPlugin(id:String){navigate("plugin-detail");inspectedPlugin=id}
     fun finishSetup()=action {
         graph.preferences.boolean("onboarded",true);graph.preferences.boolean("auto",true);graph.scheduler.configure();graph.scheduler.checkSoon();tab("backup");message="自动备份已开启"
     }
