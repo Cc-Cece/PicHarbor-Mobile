@@ -192,7 +192,7 @@ struct OfficialNodeView: View {
             }
         }
 
-        Section(header: Text(L10n.text("配额与有效期"))) {
+        Section {
             if let usage = officialNode.usage {
                 if usage.isUnlimitedQuota {
                     LabeledContent(L10n.text("已用流量"), value: formatBytes(usage.used))
@@ -222,6 +222,8 @@ struct OfficialNodeView: View {
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
+        } header: {
+            Text(L10n.text("配额与有效期"))
         } footer: {
             Text(L10n.text("切换到自有代理配置时，官方节点会自动停用但保留登录状态；随时可在此重新启用。"))
         }
