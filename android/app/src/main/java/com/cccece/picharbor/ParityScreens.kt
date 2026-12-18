@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -174,9 +175,10 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
     var albums by remember{mutableStateOf(false)}
     var confirm by rememberSaveable{mutableStateOf(false)}
     val folderCounts=rememberFolderCounts(data)
-    val media=remember(data.logicalMedia,data.backupMap,data.itemMap,vm.filter,vm.type,vm.libraryAlbum,data.settings.account,data.transfer.item){data.logicalMedia.filter { m ->
-        val backed=data.backed(m)
-        (vm.filter=="all"||vm.filter=="uploaded"&&backed||vm.filter=="pending"&&!backed)&&
+    val destinations=rememberResolvedDestinations(vm,data)
+    val multiDestination=destinations.size>1
+    val media=remember(data.logicalMedia,data.backupMap,data.itemMap,vm.filter,vm.type,vm.libraryAlbum,data.settings.account,data.transfer.item,destinations,vm.selectedDestinationFilters){data.logicalMedia.filter { m ->
+        DestinationMockData.matchesGalleryFilter(m,data,destinations,vm.selectedDestinationFilters,vm.filter)&&
         (vm.type=="all"||vm.type=="video"&&m.video||vm.type=="photo"&&!m.video||vm.type=="live"&&!m.video&&m.pairingID.isNotEmpty())&&
         (vm.libraryAlbum.isEmpty()||vm.libraryAlbum in LivePhotoPairing.folders(m,data.media))
     }}
@@ -207,8 +209,34 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
                 }
                 LText("${media.size} 项",style=MaterialTheme.typography.bodySmall)
             }
-            ProductSegments(vm.filter,listOf("all" to "全部","pending" to "未备份","uploaded" to "已备份")){vm.filter=it}
-            LText("备份状态以当前账号的记录为准。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
+            if(multiDestination) {
+                LazyRow(
+                    modifier=Modifier.fillMaxWidth().padding(bottom=6.dp),
+                    contentPadding=PaddingValues(horizontal=16.dp),
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key="all") {
+                        FilterChip(
+                            selected=vm.selectedDestinationFilters.isEmpty(),
+                            onClick={vm.clearDestinationFilters()},
+                            label={LText("全部")}
+                        )
+                    }
+                    items(destinations,key={it.id}) { dest ->
+                        FilterChip(
+                            selected=dest.id in vm.selectedDestinationFilters,
+                            onClick={vm.toggleDestinationFilter(dest.id)},
+                            leadingIcon={DestinationStatusDot(dest.status.color,size=7.dp)},
+                            label={LText(dest.name,maxLines=1)}
+                        )
+                    }
+                }
+                ProductSegments(vm.filter,listOf("all" to "全部","uploaded" to "已备份","partial" to "部分备份","pending" to "未备份")){vm.filter=it}
+                LText("部分目的地使用示例状态展示。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
+            } else {
+                ProductSegments(vm.filter,listOf("all" to "全部","pending" to "未备份","uploaded" to "已备份")){vm.filter=it}
+                LText("备份状态以当前账号的记录为准。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(horizontal=16.dp,vertical=8.dp))
+            }
             if(media.isEmpty())Box(Modifier.weight(1f)){EmptyState("没有可显示的项目","调整筛选条件或相册访问权限。",Icons.Outlined.PhotoLibrary)}
             else LazyVerticalGrid(columns=GridCells.Adaptive(112.dp),modifier=Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 items(media,key={it.id}){m->Box(Modifier.aspectRatio(1f).semantics {if(vm.selectionMode)selected=m.id in vm.selected}.combinedClickable(onClick={vm.open(m)},onLongClick={if(!vm.selectionMode)haptic.performHapticFeedback(HapticFeedbackType.LongPress);vm.select(m.id)})) {
@@ -217,12 +245,25 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
                     AsyncImage(remember(imageKey,context){coil.request.ImageRequest.Builder(context).data(Uri.parse(m.id)).memoryCacheKey(imageKey).diskCacheKey(imageKey).build()},m.name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,onError={failed=true},onSuccess={failed=false})
                     if(failed)Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh),contentAlignment=Alignment.Center){LIcon(Icons.Outlined.BrokenImage,"无法加载预览",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
                     val status=data.status(m)
-                    if(status in setOf("uploaded","uploading","error","warning"))Surface(
+                    if(status in setOf("uploading","error","warning"))Surface(
                         modifier=Modifier.align(Alignment.BottomEnd).padding(5.dp).size(28.dp),shape=CircleShape,shadowElevation=1.dp,
-                        color=when(status){"warning"->Color(0xFF795500);"uploaded"->Color(0xFF1B7F46);"uploading"->MaterialTheme.colorScheme.primary;else->MaterialTheme.colorScheme.error},
-                        contentColor=when(status){"warning"->Color.White;"uploaded"->Color.White;"uploading"->MaterialTheme.colorScheme.onPrimary;else->MaterialTheme.colorScheme.onError}
-                    ) {LIcon(when(status){"warning"->Icons.Outlined.WarningAmber;"uploaded"->Icons.Outlined.CloudDone;"uploading"->Icons.Outlined.Sync;else->Icons.Outlined.ErrorOutline},
-                        when(status){"warning"->"动态部分未确认";"uploaded"->"已备份";"uploading"->"备份中";else->"需要处理"},Modifier.padding(5.dp))}
+                        color=when(status){"warning"->Color(0xFF795500);"uploading"->MaterialTheme.colorScheme.primary;else->MaterialTheme.colorScheme.error},
+                        contentColor=when(status){"warning"->Color.White;"uploading"->MaterialTheme.colorScheme.onPrimary;else->MaterialTheme.colorScheme.onError}
+                    ) {LIcon(when(status){"warning"->Icons.Outlined.WarningAmber;"uploading"->Icons.Outlined.Sync;else->Icons.Outlined.ErrorOutline},
+                        when(status){"warning"->"动态部分未确认";"uploading"->"备份中";else->"需要处理"},Modifier.padding(5.dp))}
+                    else if(multiDestination) {
+                        when(DestinationMockData.photoState(m,data,destinations)) {
+                            PhotoMultiBackupState.ALL_BACKED->Surface(
+                                modifier=Modifier.align(Alignment.BottomEnd).padding(5.dp).size(28.dp),shape=CircleShape,shadowElevation=1.dp,
+                                color=Color(0xFF1B7F46),contentColor=Color.White
+                            ){LIcon(Icons.Outlined.CloudDone,"已备份",Modifier.padding(5.dp))}
+                            PhotoMultiBackupState.PARTIAL->PartialBackupBadge(Modifier.align(Alignment.BottomEnd).padding(5.dp))
+                            PhotoMultiBackupState.NOT_BACKED->{}
+                        }
+                    } else if(status=="uploaded")Surface(
+                        modifier=Modifier.align(Alignment.BottomEnd).padding(5.dp).size(28.dp),shape=CircleShape,shadowElevation=1.dp,
+                        color=Color(0xFF1B7F46),contentColor=Color.White
+                    ) {LIcon(Icons.Outlined.CloudDone,"已备份",Modifier.padding(5.dp))}
                     if(m.video)LIcon(Icons.Outlined.PlayArrow,"视频",Modifier.align(Alignment.BottomStart).padding(5.dp),tint=Color.White)
                     if(vm.selectionMode)Checkbox(m.id in vm.selected,onCheckedChange=null,modifier=Modifier.align(Alignment.TopEnd))
                 }}
@@ -241,11 +282,43 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
 
 @Composable
 fun BackupConfirmation(vm:HarborViewModel,data:HarborUiData,title:String,count:Int,skippedBackedUp:Int?=null,onDismiss:()->Unit,onConfirm:()->Unit) {
-    AlertDialog(onDismissRequest=onDismiss,title={LText(title)},text={Column {
-        if(skippedBackedUp!=null)LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项")
-        else LText("${count} 项")
-        LText(qualityName(data.settings.quality));LText(livePhotoLabel(data.settings.livePhotoPairing))
-    }},confirmButton={TextButton(onClick=onConfirm,enabled=!vm.busy){LText("开始备份")}},dismissButton={TextButton(onClick=onDismiss){LText("取消")}})
+    val destinations=rememberResolvedDestinations(vm,data)
+    val showPerDestination=skippedBackedUp!=null&&destinations.size>1
+    AlertDialog(onDismissRequest=onDismiss,title={LText(title)},text={
+        if(showPerDestination) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                destinations.forEachIndexed { index, dest ->
+                    if(index>0)HorizontalDivider()
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            DestinationStatusDot(dest.status.color)
+                            LText(dest.name,style=MaterialTheme.typography.titleSmall)
+                            if(!dest.isRealGoogle)DestinationMockTag()
+                        }
+                        if(dest.isRealGoogle) {
+                            LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项",style=MaterialTheme.typography.bodySmall)
+                            LText(qualityName(data.settings.quality),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            LText(livePhotoLabel(data.settings.livePhotoPairing),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if(!dest.enabled) {
+                            LText("未启用 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if(dest.status==DestinationStatus.REAUTH_REQUIRED) {
+                            LText("需重新登录 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=DestinationStatus.REAUTH_REQUIRED.color)
+                        } else {
+                            val mockSkipped=data.scope.count{DestinationMockData.isBackedForDestination(dest,it,data)}
+                            val mockPending=(count-mockSkipped).coerceAtLeast(0)
+                            LText("预计上传 ${mockPending} 项 · 跳过 ${mockSkipped} 项",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        } else {
+            Column {
+                if(skippedBackedUp!=null)LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项")
+                else LText("${count} 项")
+                LText(qualityName(data.settings.quality));LText(livePhotoLabel(data.settings.livePhotoPairing))
+            }
+        }
+    },confirmButton={TextButton(onClick=onConfirm,enabled=!vm.busy){LText("开始备份")}},dismissButton={TextButton(onClick=onDismiss){LText("取消")}})
 }
 
 @Composable
@@ -255,6 +328,9 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
     val workload by vm.uploadWorkload.collectAsState()
     val work=remember(workload,data.settings.account){workload.filter{it.account==data.settings.account}}
     val active=work.size
+    val destinations=rememberResolvedDestinations(vm,data)
+    val multiDestination=destinations.size>1
+    val summary=remember(data.logicalMedia,data.backupMap,destinations){DestinationMockData.summarize(data,destinations)}
     ProductPage("备份",vm,true) {
         ProductSection {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -262,11 +338,54 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
                     LIcon(if(active>0)Icons.Outlined.CloudUpload else Icons.Outlined.CloudDone,null,Modifier.size(44.dp),MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.weight(1f));AutomaticBackupIndicator(data.settings.auto,onClick=vm::showAutomaticBackup)
                 }
-                LText(if(active>0)"备份进行中" else "让回忆安心留存",style=MaterialTheme.typography.titleLarge)
-                LText(data.settings.account.ifEmpty{"连接 Google 账号，开始备份你的照片与视频。"},localize=data.settings.account.isEmpty())
-                if(data.settings.account.isEmpty())ProductAction("连接 Google 账号",onClick={vm.navigate("connection")})
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    listOf("已备份" to data.doneCount,"待完成" to active,"可访问" to data.logicalMedia.size).forEach{(label,count)->Column {LText(count.toString(),style=MaterialTheme.typography.titleLarge);LText(label,style=MaterialTheme.typography.labelMedium)}}
+                if(multiDestination) {
+                    LText(if(active>0)"备份进行中" else "多目的地备份",style=MaterialTheme.typography.titleLarge)
+                    if(data.settings.account.isEmpty())ProductAction("连接 Google 账号",onClick={vm.navigate("connection")})
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        listOf("全部备完" to summary.allBacked,"部分备份" to summary.partial,"未备份" to summary.notBacked).forEach{(label,count)->
+                            Column {
+                                LText(count.toString(),localize=false,style=MaterialTheme.typography.titleLarge)
+                                LText(label,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    LText("含示例目的地统计",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider()
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        destinations.forEach { dest ->
+                            val backedCount=if(dest.isRealGoogle)data.doneCount else (summary.perDestinationBacked[dest.id]?:0)
+                            Row(
+                                modifier=Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role=Role.Button,onClick={vm.showDestination(dest.id)})
+                                    .padding(vertical=8.dp),
+                                verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(8.dp)
+                            ) {
+                                DestinationStatusDot(dest.status.color)
+                                LText(dest.name,style=MaterialTheme.typography.bodyMedium)
+                                if(!dest.isRealGoogle)DestinationMockTag()
+                                Spacer(Modifier.weight(1f))
+                                LText(
+                                    when {
+                                        !dest.enabled->dest.status.label
+                                        dest.status==DestinationStatus.REAUTH_REQUIRED->"已备份 ${backedCount} 项 · 需重新登录"
+                                        else->"已备份 ${backedCount} 项"
+                                    },
+                                    style=MaterialTheme.typography.bodySmall,
+                                    color=if(dest.status.isWarning||dest.status==DestinationStatus.FAILED)dest.status.color else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                LIcon(Icons.Outlined.ChevronRight,null,modifier=Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                } else {
+                    LText(if(active>0)"备份进行中" else "让回忆安心留存",style=MaterialTheme.typography.titleLarge)
+                    LText(data.settings.account.ifEmpty{"连接 Google 账号，开始备份你的照片与视频。"},localize=data.settings.account.isEmpty())
+                    if(data.settings.account.isEmpty())ProductAction("连接 Google 账号",onClick={vm.navigate("connection")})
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        listOf("已备份" to data.doneCount,"待完成" to active,"可访问" to data.logicalMedia.size).forEach{(label,count)->Column {LText(count.toString(),style=MaterialTheme.typography.titleLarge);LText(label,style=MaterialTheme.typography.labelMedium)}}
+                    }
                 }
                 if(active>0)BackupTransferMetrics(vm,work)
                 val pipeline by vm.graph.pipeline.activity.collectAsState()

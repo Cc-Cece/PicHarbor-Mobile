@@ -29,18 +29,34 @@ import org.json.JSONObject
 @Composable
 fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onExport:()->Unit) {
     var restore by remember{mutableStateOf(false)}
+    var localAccountDialog by remember{mutableStateOf(false)}
+    var cloudSyncDialog by remember{mutableStateOf(false)}
+    val destinations=rememberResolvedDestinations(vm,data)
+    val destinationSummary=remember(destinations,data.settings.account){DestinationMockData.settingsSummary(destinations,data.settings.account)}
+    val destinationDotColor=when {
+        destinations.any{it.status==DestinationStatus.FAILED}->DestinationStatus.FAILED.color
+        destinations.any{it.status.isWarning||(it.enabled&&it.isQuotaNearlyFull)}->DestinationStatus.REAUTH_REQUIRED.color
+        destinations.any{it.enabled&&it.status==DestinationStatus.HEALTHY}->DestinationStatus.HEALTHY.color
+        else->DestinationStatus.DISABLED.color
+    }
     ProductPage("设置",vm,true) {
         ProductSection {
-            Surface(onClick={vm.navigate("accounts")},color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                    AccountAvatar(data.settings.account)
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        LText(data.settings.account.ifEmpty{"连接 Google 账号"},localize=data.settings.account.isEmpty(),style=MaterialTheme.typography.titleMedium,maxLines=1)
-                        LText("凭据仅保存在本机安全存储",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsRow(
+                title="备份目的地",
+                subtitle=destinationSummary,
+                icon=Icons.Outlined.Cloud,
+                onClick={vm.navigate("destinations")},
+                trailing={
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        DestinationStatusDot(destinationDotColor)
+                        LIcon(Icons.Outlined.ChevronRight,null,modifier=Modifier.size(20.dp))
                     }
-                    LIcon(Icons.Outlined.ChevronRight,null)
                 }
-            }
+            )
+        }
+        ProductSection {
+            SettingsRow("本地账号","本机使用中",icon=Icons.Outlined.AccountCircle,onClick={localAccountDialog=true})
+            SettingsRow("绑定云账号同步","即将推出",icon=Icons.Outlined.Sync,onClick={cloudSyncDialog=true})
         }
         ProductSection("备份") {
             SettingsRow("备份偏好",icon=Icons.Outlined.CloudUpload,onClick={vm.navigate("preferences")})
@@ -63,6 +79,8 @@ fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()-
         }
     }
     if(restore)AlertDialog(onDismissRequest={restore=false},title={LText("恢复默认设置？")},text={LText("重置当前账号的备份和网络偏好。自动备份将关闭，范围需要重新确认。账号、照片、历史任务、语言及外观会保留，不会重新上传照片。")},confirmButton={TextButton(onClick={restore=false;vm.restoreDefaults()}){LText("恢复默认设置")}},dismissButton={TextButton(onClick={restore=false}){LText("取消")}})
+    if(localAccountDialog)AlertDialog(onDismissRequest={localAccountDialog=false},title={LText("本地账号")},text={LText("当前使用本地账号。")},confirmButton={TextButton(onClick={localAccountDialog=false}){LText("好")}})
+    if(cloudSyncDialog)AlertDialog(onDismissRequest={cloudSyncDialog=false},title={LText("绑定云账号同步")},text={LText("绑定后可在多设备间同步目的地配置，该功能即将推出。")},confirmButton={TextButton(onClick={cloudSyncDialog=false}){LText("好")}})
 }
 
 @Composable

@@ -76,13 +76,16 @@ fun DetailScreen(vm:HarborViewModel,data:HarborUiData,sheetMode:Boolean=false) {
             }
         }
         Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+            val destinations=rememberResolvedDestinations(vm,data)
             TextButton(onClick={filename=true},modifier=Modifier.fillMaxWidth()){FilenameText(media.name,Modifier.weight(1f),MaterialTheme.typography.titleMedium)}
             LText(Instant.ofEpochMilli(media.captured).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM).withLocale(locale)),localize=false)
             LText(formatSize(media.size+(pair?.size?:0))+" · "+if(pair!=null||media.pairingID==LivePhotoPairing.EMBEDDED_MOTION)"Live Photo" else if(media.video)localize("视频") else localize("照片"),localize=false,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(pair!=null||media.pairingID==LivePhotoPairing.EMBEDDED_MOTION)TextButton(onClick={playingLive=!playingLive}){LText(if(playingLive)"显示静态照片" else "播放实况")}
             Button(onClick={vm.start(listOf(media.id))},enabled=!vm.busy&&data.settings.account.isNotEmpty(),modifier=Modifier.fillMaxWidth()){LIcon(Icons.Outlined.CloudUpload,null);LText("备份此项目")}
             data.itemMap[media.id]?.let{item->SettingsRow(itemPhaseLabel(item),icon=Icons.Outlined.History,onClick={vm.showItem(item)})}
-
+            if(destinations.size>1) {
+                PhotoDestinationStatusSection(media,data,destinations)
+            }
         }
     }
     }

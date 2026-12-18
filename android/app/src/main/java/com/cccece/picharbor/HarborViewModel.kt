@@ -142,8 +142,8 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     private val stacks=MobilePage.roots.associateWith{mutableListOf<MobileNavigationEntry>()}
     private val tabEntries=mutableMapOf<MobilePage,MobileNavigationEntry>()
     var selectedTab by mutableStateOf(MobilePage.Photos);private set
-    private fun entry()=MobileNavigationEntry(MobilePage.from(page),activeMediaId,inspectedItem,inspectedJob.value,inspectedProfile,batchStatus,batchArchived,pageKey,inspectedPlugin)
-    private fun restore(entry:MobileNavigationEntry){page=entry.page.route;pageKey=entry.key;activeMediaId=entry.media;inspectedItem=entry.item;inspectedJob.value=entry.job;inspectedProfile=entry.profile;batchStatus=entry.status;batchArchived=entry.archived;inspectedPlugin=entry.plugin}
+    private fun entry()=MobileNavigationEntry(MobilePage.from(page),activeMediaId,inspectedItem,inspectedJob.value,inspectedProfile,batchStatus,batchArchived,pageKey,inspectedPlugin,inspectedDestination)
+    private fun restore(entry:MobileNavigationEntry){page=entry.page.route;pageKey=entry.key;activeMediaId=entry.media;inspectedItem=entry.item;inspectedJob.value=entry.job;inspectedProfile=entry.profile;batchStatus=entry.status;batchArchived=entry.archived;inspectedPlugin=entry.plugin;inspectedDestination=entry.destination}
     val activePageKeys get()=buildSet {
         add(pageKey)
         MobilePage.roots.forEach{root->stacks.getValue(root).forEach{add(it.key)};if(root!=selectedTab)tabEntries[root]?.let{add(it.key)}}
@@ -194,7 +194,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     }
     private var navigationRestored=false
     fun navigationSnapshot():String {
-        fun json(e:MobileNavigationEntry)=JSONObject().put("page",e.page.route).put("media",e.media).put("item",e.item).put("job",e.job).put("profile",e.profile).put("status",e.status).put("archived",e.archived).put("key",e.key).put("plugin",e.plugin)
+        fun json(e:MobileNavigationEntry)=JSONObject().put("page",e.page.route).put("media",e.media).put("item",e.item).put("job",e.job).put("profile",e.profile).put("status",e.status).put("archived",e.archived).put("key",e.key).put("plugin",e.plugin).put("destination",e.destination)
         val tabs=JSONObject();val history=JSONObject()
         MobilePage.roots.forEach { root ->
             tabs.put(root.route,json(if(root==selectedTab)entry() else tabEntries[root]?:MobileNavigationEntry(root)))
@@ -209,13 +209,13 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         if(value.isNullOrBlank())return
         runCatching {
             val data=JSONObject(value);if(data.optInt("schema")!=1)return
-            fun entry(data:JSONObject)=MobileNavigationEntry(MobilePage.from(data.getString("page")),data.optString("media"),data.optString("item"),data.optString("job"),data.optString("profile"),data.optString("status","all"),data.optBoolean("archived"),data.optString("key").ifBlank{UUID.randomUUID().toString()},data.optString("plugin"))
+            fun entry(data:JSONObject)=MobileNavigationEntry(MobilePage.from(data.getString("page")),data.optString("media"),data.optString("item"),data.optString("job"),data.optString("profile"),data.optString("status","all"),data.optBoolean("archived"),data.optString("key").ifBlank{UUID.randomUUID().toString()},data.optString("plugin"),data.optString("destination"))
             val restoredTabs=MobilePage.roots.associateWith{entry(data.getJSONObject("tabs").getJSONObject(it.route))}
             val restoredStacks=MobilePage.roots.associateWith{root->val a=data.getJSONObject("history").getJSONArray(root.route);(0 until a.length()).map{entry(a.getJSONObject(it))}}
             val root=MobilePage.from(data.getString("selected"));require(root.root)
             tabEntries.putAll(restoredTabs);restoredStacks.forEach{(root,rows)->stacks.getValue(root).apply{clear();addAll(rows)}}
             selectedTab=root;restore(restoredTabs.getValue(root))
-            filter=data.optString("filter","all").takeIf{it in setOf("all","pending","uploaded")}?:"all"
+            filter=data.optString("filter","all").takeIf{it in setOf("all","pending","uploaded","partial")}?:"all"
             type=data.optString("media_type","all");libraryAlbum=data.optString("album")
             val ids=data.optJSONArray("selection");selected=if(ids==null)emptySet() else (0 until ids.length()).map{ids.getString(it)}.toSet()
             selectionMode=data.optBoolean("selecting")
@@ -419,6 +419,85 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
     var inspectedPlugin by mutableStateOf("");private set
     fun showPlugin(id:String){navigate("plugin-detail");inspectedPlugin=id}
     fun showPluginAbout(id:String){navigate("plugin-about");inspectedPlugin=id}
+    var mockDestinations by mutableStateOf(DestinationMockData.defaultMocks());private set
+    var googleDestinationEnabled by mutableStateOf(true);private set
+    var inspectedDestination by mutableStateOf("");private set
+    var connectingPlatform by mutableStateOf(DestinationPlatform.ALIYUN_DRIVE);private set
+    var pendingBackfillDestination by mutableStateOf("");private set
+    var selectedDestinationFilters by mutableStateOf(setOf<String>());private set
+    fun showDestination(id:String){navigate("destination-detail");inspectedDestination=id}
+    fun showDestinationAbout(id:String){navigate("destination-about");inspectedDestination=id}
+    fun openDestinationConnect(platform:DestinationPlatform){navigate("destination-connect");connectingPlatform=platform}
+    fun dismissBackfillPrompt(){pendingBackfillDestination=""}
+    fun resolveDestinations(data:HarborUiData,googleLastBackupLabel:String=""):List<ResolvedDestination> =
+        DestinationMockData.resolve(data,loginRequired,googleDestinationEnabled,mockDestinations,googleLastBackupLabel)
+    fun toggleDestinationEnabled(id:String,enabled:Boolean) {
+        if(id==DestinationMockData.GOOGLE_ID) {
+            if(settings.value.account.isEmpty()) { navigate("connection"); return }
+            googleDestinationEnabled=enabled
+            return
+        }
+        mockDestinations=mockDestinations.map{if(it.id==id)it.copy(enabled=enabled) else it}
+    }
+    fun addMockDestination(platform:DestinationPlatform,accountInput:String="",endpointInput:String="") {
+        val account=accountInput.trim().ifEmpty{platform.defaultAccount}
+        val endpoint=endpointInput.trim().ifEmpty{platform.defaultEndpoint}
+        val item=MockDestination(
+            id="mock_${platform.id}_${UUID.randomUUID().toString().take(6)}",
+            platform=platform,
+            account=account,
+            baseStatus=DestinationStatus.HEALTHY,
+            enabled=true,
+            usedBytes=0L,
+            totalBytes=platform.defaultTotalBytes,
+            lastBackupLabel="刚刚添加",
+            lastBackupResult="尚未开始备份",
+            endpoint=endpoint,
+            coveragePermille=550
+        )
+        mockDestinations=mockDestinations+item
+        pendingBackfillDestination=platform.displayName
+        popBackTo("destinations")
+    }
+    fun reauthMockDestination(id:String) {
+        mockDestinations=mockDestinations.map{
+            if(it.id==id)it.copy(baseStatus=DestinationStatus.HEALTHY,enabled=true,lastBackupResult="刚刚 · 已重新连接") else it
+        }
+        message="已重新登录（示例）"
+    }
+    fun removeMockDestination(id:String,origin:String) {
+        mockDestinations=mockDestinations.filterNot{it.id==id}
+        selectedDestinationFilters=selectedDestinationFilters-id
+        if(mockDestinations.isEmpty()&&filter=="partial")filter="all"
+        message="已移除目的地"
+        backFrom(origin)
+    }
+    fun updateMockDestinationSettings(id:String,scopeMode:String?=null,albumMapping:String?=null,wifiOnly:Boolean?=null) {
+        mockDestinations=mockDestinations.map{
+            if(it.id==id)it.copy(
+                scopeMode=scopeMode?:it.scopeMode,
+                albumMapping=albumMapping?:it.albumMapping,
+                wifiOnly=wifiOnly?:it.wifiOnly
+            ) else it
+        }
+    }
+    fun toggleDestinationFilter(id:String) {
+        selectedDestinationFilters=if(id in selectedDestinationFilters)selectedDestinationFilters-id else selectedDestinationFilters+id
+    }
+    fun clearDestinationFilters(){selectedDestinationFilters=emptySet()}
+    private fun popBackTo(route:String) {
+        val stack=stacks.getValue(selectedTab)
+        val index=stack.indexOfLast{it.page.route==route}
+        if(index>=0) {
+            val target=stack[index]
+            while(stack.size>index)stack.removeAt(stack.lastIndex)
+            navigationForward=false
+            restore(target)
+            sheet=""
+        } else {
+            back()
+        }
+    }
     fun finishSetup()=action {
         graph.preferences.boolean("onboarded",true);graph.preferences.boolean("auto",true);graph.scheduler.configure();graph.scheduler.checkSoon();tab("backup");message="自动备份已开启"
     }
