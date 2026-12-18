@@ -69,10 +69,18 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
             "移除目的地",
             "备份范围",
             "媒体策略",
+            "保留相册分类",
             "相册映射",
             "仅通过 Wi-Fi 备份",
             "自动备份",
             "已备份判定模式",
+            "此目的地设置",
+            "已单独设置",
+            "恢复跟随全局默认",
+            "将压缩后上传，该目的地不保留原图",
+            "DestinationMockData.showsSaverCompressionNotice(dest)",
+            "DestinationMockData.globalOverrides(dest, data.settings)",
+            "vm.resetMockDestinationToGlobalDefaults(dest.id)",
             "关于此目的地",
             "切换或管理账号",
             "登录状态与凭据",
@@ -84,9 +92,52 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
         ):
             self.assertIn(expected, screens)
 
+        keep_album_idx = screens.index('title = "保留相册分类"')
+        album_mapping_idx = screens.index('title = "相册映射"')
+        self.assertLess(keep_album_idx, album_mapping_idx)
+
         self.assertIn('const val DOCS_URL = "https://docs.akihito.dpdns.org/picharbor"', models)
         self.assertIn("fun createMockDestination(", models)
+        self.assertIn("fun applyGlobalDefaults(", models)
+        self.assertIn("fun showsSaverCompressionNotice(", models)
+        self.assertIn("fun globalOverrides(", models)
         self.assertIn("fun setupGuideSteps(", models)
+
+    def test_backup_preferences_two_section_hierarchy_preserves_real_storage(self):
+        parity = self._read(SRC / "ParityScreens.kt")
+        settings_block = parity[parity.index("fun SettingsScreen("):parity.index("fun FoldersScreen(")]
+
+        general_idx = settings_block.index('ProductSection("通用")')
+        defaults_idx = settings_block.index('ProductSection("全局默认"')
+        self.assertLess(general_idx, defaults_idx)
+
+        general_section = settings_block[general_idx:defaults_idx]
+        defaults_section = settings_block[defaults_idx:]
+
+        for expected in (
+            'ToggleRow("自动备份"',
+            'ToggleRow("重启后恢复备份"',
+            'SettingsRow("通知、电池优化和自启动"',
+            'ProductPicker("并发模式"',
+            'ProductPicker("Live Photo 备份方式"',
+        ):
+            self.assertIn(expected, general_section)
+
+        for expected in (
+            "新建目的地默认继承，可在各目的地详情页单独设置。",
+            'ProductPicker("上传画质"',
+            'vm.setString("quality",it)',
+            'ToggleRow("保留相册分类"',
+            'vm.setAlbumSync(it)',
+            'SettingsRow("备份范围"',
+            'vm.navigate("folders")',
+            'ToggleRow("仅通过 Wi-Fi 备份"',
+            'vm.setMobile(',
+            'ProductPicker("已备份判定模式"',
+            'vm.setString("backedUpMatchMode",it)',
+            'SettingsRow("高级备份检查"',
+        ):
+            self.assertIn(expected, defaults_section)
 
     def test_overview_dialog_gallery_and_detail_multi_destination_ui(self):
         parity = self._read(SRC / "ParityScreens.kt")
@@ -129,10 +180,16 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
             missing = [s for s in inv.strings(self._read(SRC / name)) if s not in en]
             self.assertEqual(missing, [], f"Missing translations in {name}: {missing}")
 
+        parity = self._read(SRC / "ParityScreens.kt")
+        settings_block = parity[parity.index("fun SettingsScreen("):parity.index("fun FoldersScreen(")]
+        settings_missing = [s for s in inv.strings(settings_block) if s not in en]
+        self.assertEqual(settings_missing, [], f"Missing translations in SettingsScreen: {settings_missing}")
+
         junit = self._read(TEST / "MultiDestinationUiTest.kt")
         self.assertIn("googleAlwaysAppearsFirstAndDefaultMocksCoverRequiredStates", junit)
         self.assertIn("summaryAndGalleryFiltersProduceConsistentThreeStateCounts", junit)
         self.assertIn("newMockDestinationInheritsGlobalPreferencesAndEachPlatformHasSetupSteps", junit)
+        self.assertIn("saverNoticeAppliesOnlyToNonGoogleAndGlobalOverridesResetCleanly", junit)
 
 
 if __name__ == "__main__":

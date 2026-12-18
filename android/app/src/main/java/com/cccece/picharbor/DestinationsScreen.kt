@@ -719,6 +719,10 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
     var mediaPolicyPickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
     var albumPickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
     var matchModePickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
+    val overrides = remember(dest, data.settings) {
+        DestinationMockData.globalOverrides(dest, data.settings)
+    }
+    val showSaverNotice = DestinationMockData.showsSaverCompressionNotice(dest)
     val scopeSubtitle = if (dest.isRealGoogle) {
         if (data.settings.allFolders) "全部照片" else "指定相册"
     } else {
@@ -839,7 +843,10 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
             ) { confirmRemove = true }
         }
 
-        ProductSection("目的地设置") {
+        ProductSection(
+            title = "此目的地设置",
+            footer = if (dest.isRealGoogle) "当前与全局默认同步" else "仅影响此目的地"
+        ) {
             SettingsRow(
                 title = "备份范围",
                 subtitle = scopeSubtitle,
@@ -847,7 +854,8 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 onClick = {
                     if (dest.isRealGoogle) vm.navigate("folders")
                     else scopePickerOpen = true
-                }
+                },
+                trailing = { DestinationRowTrailing(overrides.scope) }
             )
             SettingsRow(
                 title = "媒体策略",
@@ -856,20 +864,56 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 onClick = {
                     if (dest.isRealGoogle) vm.navigate("preferences")
                     else mediaPolicyPickerOpen = true
-                }
+                },
+                trailing = { DestinationRowTrailing(overrides.mediaPolicy) }
             )
+            if (showSaverNotice) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 54.dp, end = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LIcon(
+                        Icons.Outlined.Info,
+                        null,
+                        tint = DestinationStatus.QUOTA_ALMOST_FULL.color,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    LText(
+                        "将压缩后上传，该目的地不保留原图",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DestinationStatus.QUOTA_ALMOST_FULL.color
+                    )
+                }
+            }
+            ToggleRow(
+                title = "保留相册分类",
+                subtitle = if (overrides.keepAlbumOrganization) "已单独设置" else "",
+                checked = dest.keepAlbumOrganization,
+                icon = Icons.Outlined.PhotoLibrary,
+                enabled = if (dest.isRealGoogle) !vm.busy else true
+            ) { checked ->
+                if (dest.isRealGoogle) vm.setAlbumSync(checked)
+                else vm.updateMockDestinationSettings(dest.id, keepAlbumOrganization = checked)
+            }
             SettingsRow(
                 title = "相册映射",
-                subtitle = if (dest.isRealGoogle) albumLabel(data.settings) else DestinationMockData.albumMappingLabel(dest.albumMapping),
+                subtitle = if (!dest.keepAlbumOrganization) "不分类"
+                else if (dest.isRealGoogle) albumLabel(data.settings)
+                else DestinationMockData.albumMappingLabel(dest.albumMapping),
                 icon = Icons.Outlined.Collections,
+                enabled = dest.keepAlbumOrganization,
                 onClick = {
                     if (dest.isRealGoogle) vm.navigate("preferences")
                     else albumPickerOpen = true
-                }
+                },
+                trailing = { DestinationRowTrailing(overrides.albumMapping) }
             )
             ToggleRow(
                 title = "仅通过 Wi-Fi 备份",
-                subtitle = "",
+                subtitle = if (overrides.wifiOnly) "已单独设置" else "",
                 checked = dest.wifiOnly,
                 icon = Icons.Outlined.Wifi,
                 enabled = if (dest.isRealGoogle) !vm.busy else true
@@ -879,7 +923,7 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
             }
             ToggleRow(
                 title = "自动备份",
-                subtitle = "",
+                subtitle = if (overrides.autoBackup) "已单独设置" else "",
                 checked = dest.autoBackup,
                 icon = Icons.Outlined.Sync,
                 enabled = if (dest.isRealGoogle) !vm.busy else true
@@ -898,8 +942,17 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 onClick = {
                     if (dest.isRealGoogle) vm.navigate("checks")
                     else matchModePickerOpen = true
-                }
+                },
+                trailing = { DestinationRowTrailing(overrides.matchMode) }
             )
+            HorizontalDivider()
+            ProductAction(
+                label = "恢复跟随全局默认",
+                icon = Icons.Outlined.Refresh,
+                enabled = !dest.isRealGoogle && overrides.hasAny
+            ) {
+                vm.resetMockDestinationToGlobalDefaults(dest.id)
+            }
         }
 
         ProductSection {
@@ -992,7 +1045,11 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
     ProductBottomSheet("媒体策略", { mediaPolicyPickerOpen = false }, visible = mediaPolicyPickerOpen) {
         val dismiss = sheetDismissAction()
         listOf("original" to "原图", "saver" to "节省空间").forEach { (key, label) ->
-            Choice(label, dest.mediaPolicy == key) {
+            Choice(
+                label = label,
+                checked = dest.mediaPolicy == key,
+                description = if (key == "saver") "将压缩后上传，该目的地不保留原图" else ""
+            ) {
                 dismiss {
                     mediaPolicyPickerOpen = false
                     vm.updateMockDestinationSettings(dest.id, mediaPolicy = key)
@@ -1003,7 +1060,7 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
 
     ProductBottomSheet("相册映射", { albumPickerOpen = false }, visible = albumPickerOpen) {
         val dismiss = sheetDismissAction()
-        listOf("folder" to "按来源文件夹", "month" to "按年月归档", "none" to "不分类").forEach { (key, label) ->
+        listOf("folder" to "按来源文件夹", "month" to "按年月归档").forEach { (key, label) ->
             Choice(label, dest.albumMapping == key) {
                 dismiss {
                     albumPickerOpen = false
@@ -1023,6 +1080,23 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DestinationRowTrailing(overridden: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (overridden) {
+            LText(
+                "已单独设置",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        LIcon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(20.dp))
     }
 }
 

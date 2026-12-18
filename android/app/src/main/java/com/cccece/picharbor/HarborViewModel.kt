@@ -464,23 +464,37 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         selectedAlbums:Set<String>?=null,
         dateRange:String?=null,
         mediaPolicy:String?=null,
+        keepAlbumOrganization:Boolean?=null,
         albumMapping:String?=null,
         wifiOnly:Boolean?=null,
         autoBackup:Boolean?=null,
         matchMode:String?=null
     ) {
         mockDestinations=mockDestinations.map{
-            if(it.id==id)it.copy(
-                scopeMode=scopeMode?:it.scopeMode,
-                selectedAlbums=selectedAlbums?:it.selectedAlbums,
-                dateRange=dateRange?:it.dateRange,
-                mediaPolicy=mediaPolicy?:it.mediaPolicy,
-                albumMapping=albumMapping?:it.albumMapping,
-                wifiOnly=wifiOnly?:it.wifiOnly,
-                autoBackup=autoBackup?:it.autoBackup,
-                matchMode=matchMode?:it.matchMode
-            ) else it
+            if(it.id==id) {
+                val resolvedAlbumMapping = when {
+                    albumMapping != null -> albumMapping
+                    keepAlbumOrganization == false -> "none"
+                    keepAlbumOrganization == true -> if(it.albumMapping == "none") "folder" else it.albumMapping
+                    else -> it.albumMapping
+                }
+                it.copy(
+                    scopeMode=scopeMode?:it.scopeMode,
+                    selectedAlbums=selectedAlbums?:it.selectedAlbums,
+                    dateRange=dateRange?:it.dateRange,
+                    mediaPolicy=mediaPolicy?:it.mediaPolicy,
+                    albumMapping=resolvedAlbumMapping,
+                    wifiOnly=wifiOnly?:it.wifiOnly,
+                    autoBackup=autoBackup?:it.autoBackup,
+                    matchMode=matchMode?:it.matchMode
+                )
+            } else it
         }
+    }
+    fun resetMockDestinationToGlobalDefaults(id:String) {
+        val global=settings.value
+        mockDestinations=mockDestinations.map{if(it.id==id)DestinationMockData.applyGlobalDefaults(it,global) else it}
+        message="已恢复跟随全局默认"
     }
     fun toggleDestinationFilter(id:String) {
         selectedDestinationFilters=if(id in selectedDestinationFilters)selectedDestinationFilters-id else selectedDestinationFilters+id

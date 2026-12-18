@@ -139,4 +139,61 @@ class MultiDestinationUiTest {
         }
         assertEquals("https://docs.akihito.dpdns.org/picharbor", DestinationMockData.DOCS_URL)
     }
+
+    @Test
+    fun saverNoticeAppliesOnlyToNonGoogleAndGlobalOverridesResetCleanly() {
+        val defaultGlobal = HarborSettings(account = "user@gmail.com")
+        val freshOriginal = DestinationMockData.createMockDestination(DestinationPlatform.S3, defaultGlobal)
+        assertEquals("original", freshOriginal.mediaPolicy)
+        assertFalse(freshOriginal.keepAlbumOrganization)
+
+        val saverGlobal = HarborSettings(
+            account = "user@gmail.com",
+            quality = "saver",
+            albumMode = "folder",
+            wifi = false,
+            auto = true,
+            backedUpMatchMode = BackupPolicy.MODE_STRICT
+        )
+        val inheritedSaver = DestinationMockData.createMockDestination(DestinationPlatform.WEBDAV, saverGlobal)
+        assertEquals("saver", inheritedSaver.mediaPolicy)
+        assertTrue(inheritedSaver.keepAlbumOrganization)
+
+        val saverData = uiData(account = "user@gmail.com").copy(settings = saverGlobal)
+        val resolved = DestinationMockData.resolve(saverData, false, true, listOf(inheritedSaver), "")
+        val google = resolved.first { it.isRealGoogle }
+        val webdav = resolved.first { it.id == inheritedSaver.id }
+
+        assertFalse(DestinationMockData.showsSaverCompressionNotice(google))
+        assertTrue(DestinationMockData.showsSaverCompressionNotice(webdav))
+        assertFalse(DestinationMockData.globalOverrides(google, saverGlobal).hasAny)
+        assertFalse(DestinationMockData.globalOverrides(webdav, saverGlobal).hasAny)
+
+        val customized = inheritedSaver.copy(
+            scopeMode = "date_range",
+            mediaPolicy = "original",
+            albumMapping = "none",
+            wifiOnly = true,
+            autoBackup = false,
+            matchMode = BackupPolicy.MODE_RELAXED
+        )
+        val customizedResolved = DestinationMockData.resolve(saverData, false, true, listOf(customized), "")
+            .first { it.id == customized.id }
+        assertFalse(DestinationMockData.showsSaverCompressionNotice(customizedResolved))
+        val overrides = DestinationMockData.globalOverrides(customizedResolved, saverGlobal)
+        assertTrue(overrides.hasAny)
+        assertTrue(overrides.scope)
+        assertTrue(overrides.mediaPolicy)
+        assertTrue(overrides.keepAlbumOrganization)
+        assertFalse(overrides.albumMapping)
+        assertTrue(overrides.wifiOnly)
+        assertTrue(overrides.autoBackup)
+        assertTrue(overrides.matchMode)
+
+        val reset = DestinationMockData.applyGlobalDefaults(customized, saverGlobal)
+        val resetResolved = DestinationMockData.resolve(saverData, false, true, listOf(reset), "")
+            .first { it.id == reset.id }
+        assertFalse(DestinationMockData.globalOverrides(resetResolved, saverGlobal).hasAny)
+        assertTrue(DestinationMockData.showsSaverCompressionNotice(resetResolved))
+    }
 }

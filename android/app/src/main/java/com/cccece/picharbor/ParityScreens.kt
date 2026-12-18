@@ -550,14 +550,23 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
 fun SettingsScreen(vm:HarborViewModel,data:HarborUiData) {
     val s=data.settings
     ProductPage("备份偏好",vm) {
-        ProductSection {ProductPicker("并发模式",s.pipelineMode,listOf("automatic" to "自动","custom" to "自定义"),!vm.busy,description="自动模式根据设备资源调整，自定义参数可在高级配置中设置。"){vm.setString("pipelineMode",it)};if(s.pipelineMode=="custom")SettingsRow("高级配置",onClick={vm.navigate("pipeline")})}
-        ProductSection("上传画质") {ProductPicker("上传画质",s.quality,listOf("original" to "原始画质（不占用配额）","saver" to "节省空间（不占用配额）","quota" to "原始画质（占用配额）"),!vm.busy,description="元信息会随文件上传，云端处理可能调整部分信息。节省空间由设备或 Google 相册处理，不使用第三方图片处理服务。此处仅选择上传方式，实际配额占用以 Google 相册显示为准。大量备份前，建议先少量测试。",optionDescriptions=mapOf("original" to "保留原始清晰度，使用当前免配额上传方式","quota" to "使用 Google 账号存储空间","saver" to "可能压缩照片和视频")){vm.setString("quality",it)}}
-        ProductSection("Live Photo 备份方式") {
-            ProductPicker("备份方式",if(s.livePhotoPairing=="automatic")"automatic" else "manual",listOf("automatic" to "自动（推荐）","manual" to "手动"),!vm.busy,description="逐项识别并保留原有形式；不会自动转换格式。切换只影响新任务。"){value->vm.setString("livePhotoPairing",if(value=="automatic")"automatic" else s.livePhotoPairing.takeUnless{it=="automatic"}?:"original")}
+        ProductSection("通用") {
+            ToggleRow("自动备份","",s.auto,enabled=!vm.busy){vm.setBoolean("auto",it)}
+            ToggleRow("重启后恢复备份","恢复未完成任务与自动检查",s.restart,enabled=!vm.busy){vm.setBoolean("restart",it)}
+            SettingsRow("通知、电池优化和自启动",onClick={vm.sheet="background"})
+            ProductPicker("并发模式",s.pipelineMode,listOf("automatic" to "自动","custom" to "自定义"),!vm.busy,description="自动模式根据设备资源调整，自定义参数可在高级配置中设置。"){vm.setString("pipelineMode",it)}
+            if(s.pipelineMode=="custom")SettingsRow("高级配置",onClick={vm.navigate("pipeline")})
+            ProductPicker("Live Photo 备份方式",if(s.livePhotoPairing=="automatic")"automatic" else "manual",listOf("automatic" to "自动（推荐）","manual" to "手动"),!vm.busy,description="逐项识别并保留原有形式；不会自动转换格式。切换只影响新任务。"){value->vm.setString("livePhotoPairing",if(value=="automatic")"automatic" else s.livePhotoPairing.takeUnless{it=="automatic"}?:"original")}
             if(s.livePhotoPairing!="automatic")SettingsRow("高级实况设置",livePhotoLabel(s.livePhotoPairing),onClick={vm.sheet="live-photo"},trailing={LIcon(Icons.Outlined.KeyboardArrowDown,null)})
         }
-        ProductSection(footer="备份时，按手机里的文件夹名称整理到 Google 相册。例如，“相机”里的照片会放进云端的“相机”相册，后续备份继续放进同一个相册，不会每次新建。手机上删除照片或修改文件夹名称，不会改变云端内容。只对开启后的新备份任务生效。") {ToggleRow("保留相册分类","",s.albumMode!="none",enabled=!vm.busy){vm.setAlbumSync(it)}}
-        ProductSection {SettingsRow("高级备份检查",onClick={vm.navigate("checks")})}
+        ProductSection("全局默认",footer="新建目的地默认继承，可在各目的地详情页单独设置。") {
+            ProductPicker("上传画质",s.quality,listOf("original" to "原始画质（不占用配额）","saver" to "节省空间（不占用配额）","quota" to "原始画质（占用配额）"),!vm.busy,description="元信息会随文件上传，云端处理可能调整部分信息。节省空间由设备或 Google 相册处理，不使用第三方图片处理服务。此处仅选择上传方式，实际配额占用以 Google 相册显示为准。大量备份前，建议先少量测试。",optionDescriptions=mapOf("original" to "保留原始清晰度，使用当前免配额上传方式","quota" to "使用 Google 账号存储空间","saver" to "可能压缩照片和视频")){vm.setString("quality",it)}
+            ToggleRow("保留相册分类",albumLabel(s),s.albumMode!="none",enabled=!vm.busy){vm.setAlbumSync(it)}
+            SettingsRow("备份范围",if(s.allFolders)"全部照片" else "指定相册",onClick={vm.navigate("folders")})
+            ToggleRow("仅通过 Wi-Fi 备份","",s.wifi,enabled=!vm.busy){vm.setMobile(if(it)"none" else "all")}
+            ProductPicker("已备份判定模式",s.backedUpMatchMode,listOf(BackupPolicy.MODE_RELAXED to "宽松（默认）",BackupPolicy.MODE_STRICT to "严格"),!vm.busy,description="宽松模式：同一照片内容未变时，任一策略下备份过即跳过。严格模式：仅当前画质与策略下备份过才算已备份，修改策略后增量与自动备份会按新策略补传。"){vm.setString("backedUpMatchMode",it)}
+            SettingsRow("高级备份检查",onClick={vm.navigate("checks")})
+        }
     }
 }
 

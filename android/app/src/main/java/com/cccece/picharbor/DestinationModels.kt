@@ -182,6 +182,22 @@ data class MockDestination(
 ) {
     val effectiveStatus: DestinationStatus
         get() = if (!enabled) DestinationStatus.DISABLED else baseStatus
+
+    val keepAlbumOrganization: Boolean
+        get() = albumMapping != "none"
+}
+
+data class DestinationGlobalOverrides(
+    val scope: Boolean = false,
+    val mediaPolicy: Boolean = false,
+    val keepAlbumOrganization: Boolean = false,
+    val albumMapping: Boolean = false,
+    val wifiOnly: Boolean = false,
+    val autoBackup: Boolean = false,
+    val matchMode: Boolean = false
+) {
+    val hasAny: Boolean
+        get() = scope || mediaPolicy || keepAlbumOrganization || albumMapping || wifiOnly || autoBackup || matchMode
 }
 
 data class ResolvedDestination(
@@ -213,6 +229,9 @@ data class ResolvedDestination(
 
     val isQuotaNearlyFull: Boolean
         get() = totalBytes > 0L && quotaFraction >= 0.85f
+
+    val keepAlbumOrganization: Boolean
+        get() = albumMapping != "none"
 }
 
 data class MultiBackupSummary(
@@ -277,11 +296,23 @@ object DestinationMockData {
             scopeMode = "date_range",
             dateRange = "30d",
             mediaPolicy = "saver",
+            albumMapping = "none",
             wifiOnly = true,
             autoBackup = false,
             matchMode = BackupPolicy.MODE_RELAXED,
             coveragePermille = 300
         )
+    )
+
+    fun applyGlobalDefaults(mock: MockDestination, global: HarborSettings): MockDestination = mock.copy(
+        scopeMode = if (global.allFolders) "all" else "albums",
+        selectedAlbums = if (global.allFolders) emptySet() else global.folders,
+        dateRange = "30d",
+        mediaPolicy = if (global.quality == "saver") "saver" else "original",
+        albumMapping = if (global.albumMode == "none") "none" else "folder",
+        wifiOnly = global.wifi,
+        autoBackup = global.auto,
+        matchMode = global.backedUpMatchMode
     )
 
     fun createMockDestination(
@@ -290,27 +321,43 @@ object DestinationMockData {
         accountInput: String = "",
         endpointInput: String = "",
         id: String = "mock_${platform.id}_${java.util.UUID.randomUUID().toString().take(6)}"
-    ): MockDestination = MockDestination(
-        id = id,
-        platform = platform,
-        account = accountInput.trim().ifEmpty { platform.defaultAccount },
-        baseStatus = DestinationStatus.HEALTHY,
-        enabled = true,
-        usedBytes = 0L,
-        totalBytes = platform.defaultTotalBytes,
-        lastBackupLabel = "刚刚添加",
-        lastBackupResult = "尚未开始备份",
-        endpoint = endpointInput.trim().ifEmpty { platform.defaultEndpoint },
-        scopeMode = if (global.allFolders) "all" else "albums",
-        selectedAlbums = if (global.allFolders) emptySet() else global.folders,
-        dateRange = "30d",
-        mediaPolicy = if (global.quality == "saver") "saver" else "original",
-        albumMapping = if (global.albumMode == "none") "none" else "folder",
-        wifiOnly = global.wifi,
-        autoBackup = global.auto,
-        matchMode = global.backedUpMatchMode,
-        coveragePermille = 550
+    ): MockDestination = applyGlobalDefaults(
+        MockDestination(
+            id = id,
+            platform = platform,
+            account = accountInput.trim().ifEmpty { platform.defaultAccount },
+            baseStatus = DestinationStatus.HEALTHY,
+            enabled = true,
+            usedBytes = 0L,
+            totalBytes = platform.defaultTotalBytes,
+            lastBackupLabel = "刚刚添加",
+            lastBackupResult = "尚未开始备份",
+            endpoint = endpointInput.trim().ifEmpty { platform.defaultEndpoint },
+            coveragePermille = 550
+        ),
+        global
     )
+
+    fun showsSaverCompressionNotice(dest: ResolvedDestination): Boolean =
+        !dest.isRealGoogle && dest.mediaPolicy == "saver"
+
+    fun globalOverrides(dest: ResolvedDestination, global: HarborSettings): DestinationGlobalOverrides {
+        if (dest.isRealGoogle) return DestinationGlobalOverrides()
+        val globalScopeMode = if (global.allFolders) "all" else "albums"
+        val globalSelectedAlbums = if (global.allFolders) emptySet() else global.folders
+        val globalMediaPolicy = if (global.quality == "saver") "saver" else "original"
+        val globalKeepAlbum = global.albumMode != "none"
+        val expectedAlbumMapping = if (globalKeepAlbum) global.albumMode else "folder"
+        return DestinationGlobalOverrides(
+            scope = dest.scopeMode != globalScopeMode || (globalScopeMode == "albums" && dest.selectedAlbums != globalSelectedAlbums),
+            mediaPolicy = dest.mediaPolicy != globalMediaPolicy,
+            keepAlbumOrganization = dest.keepAlbumOrganization != globalKeepAlbum,
+            albumMapping = dest.keepAlbumOrganization && dest.albumMapping != expectedAlbumMapping,
+            wifiOnly = dest.wifiOnly != global.wifi,
+            autoBackup = dest.autoBackup != global.auto,
+            matchMode = dest.matchMode != global.backedUpMatchMode
+        )
+    }
 
     fun resolve(
         data: HarborUiData,
