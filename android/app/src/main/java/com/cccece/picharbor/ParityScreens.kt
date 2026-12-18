@@ -281,44 +281,179 @@ fun PhotosScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()->Unit,onP
 }
 
 @Composable
-fun BackupConfirmation(vm:HarborViewModel,data:HarborUiData,title:String,count:Int,skippedBackedUp:Int?=null,onDismiss:()->Unit,onConfirm:()->Unit) {
+fun BackupConfirmation(
+    vm:HarborViewModel,
+    data:HarborUiData,
+    title:String,
+    count:Int,
+    skippedBackedUp:Int?=null,
+    fullBackup:Boolean=false,
+    confirmLabel:String="开始备份",
+    onDismiss:()->Unit,
+    onConfirm:()->Unit
+) {
     val destinations=rememberResolvedDestinations(vm,data)
-    val showPerDestination=skippedBackedUp!=null&&destinations.size>1
-    AlertDialog(onDismissRequest=onDismiss,title={LText(title)},text={
-        if(showPerDestination) {
+    val supportsOverrides=skippedBackedUp!=null||fullBackup
+    val showPerDestination=supportsOverrides&&destinations.size>1
+    var useDefaultConfig by remember{mutableStateOf(true)}
+    var selectedDestIds by remember{mutableStateOf(destinations.filter{it.enabled}.map{it.id}.toSet())}
+    var tempScopeMode by remember{mutableStateOf(if(data.settings.allFolders)"all" else "albums")}
+    var tempMediaPolicy by remember{mutableStateOf(if(data.settings.quality=="saver")"saver" else "original")}
+
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={LText(title)},
+        text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                destinations.forEachIndexed { index, dest ->
-                    if(index>0)HorizontalDivider()
-                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            DestinationStatusDot(dest.status.color)
-                            LText(dest.name,style=MaterialTheme.typography.titleSmall)
-                            if(!dest.isRealGoogle)DestinationMockTag()
+                if(showPerDestination) {
+                    destinations.forEachIndexed { index, dest ->
+                        if(index>0)HorizontalDivider()
+                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                DestinationStatusDot(dest.status.color)
+                                LText(dest.name,style=MaterialTheme.typography.titleSmall)
+                                if(!dest.isRealGoogle)DestinationMockTag()
+                            }
+                            if(dest.isRealGoogle) {
+                                if(fullBackup) {
+                                    LText("将逐项核对云端并补备份缺失（本地原图 ${count} 项）",style=MaterialTheme.typography.bodySmall)
+                                } else {
+                                    LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项",style=MaterialTheme.typography.bodySmall)
+                                }
+                                LText(qualityName(data.settings.quality),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                LText(livePhotoLabel(data.settings.livePhotoPairing),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if(!dest.enabled) {
+                                LText("未启用 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if(dest.status==DestinationStatus.REAUTH_REQUIRED) {
+                                LText("需重新登录 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=DestinationStatus.REAUTH_REQUIRED.color)
+                            } else if(fullBackup) {
+                                LText("将逐项核对云端并补备份缺失（共 ${count} 项）",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                val mockSkipped=data.scope.count{DestinationMockData.isBackedForDestination(dest,it,data)}
+                                val mockPending=(count-mockSkipped).coerceAtLeast(0)
+                                LText("预计上传 ${mockPending} 项 · 跳过 ${mockSkipped} 项",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        if(dest.isRealGoogle) {
-                            LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项",style=MaterialTheme.typography.bodySmall)
-                            LText(qualityName(data.settings.quality),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            LText(livePhotoLabel(data.settings.livePhotoPairing),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else if(!dest.enabled) {
-                            LText("未启用 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else if(dest.status==DestinationStatus.REAUTH_REQUIRED) {
-                            LText("需重新登录 · 本次跳过",style=MaterialTheme.typography.bodySmall,color=DestinationStatus.REAUTH_REQUIRED.color)
-                        } else {
-                            val mockSkipped=data.scope.count{DestinationMockData.isBackedForDestination(dest,it,data)}
-                            val mockPending=(count-mockSkipped).coerceAtLeast(0)
-                            LText("预计上传 ${mockPending} 项 · 跳过 ${mockSkipped} 项",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        if(fullBackup)LText("将逐项核对云端并补备份缺失（本地原图 ${count} 项）")
+                        else if(skippedBackedUp!=null)LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项")
+                        else LText("${count} 项")
+                        if(!fullBackup) {
+                            LText(qualityName(data.settings.quality))
+                            LText(livePhotoLabel(data.settings.livePhotoPairing))
+                        }
+                    }
+                }
+
+                if(supportsOverrides) {
+                    HorizontalDivider()
+                    Row(
+                        modifier=Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value=useDefaultConfig,
+                                role=Role.Checkbox,
+                                onValueChange={ checked ->
+                                    useDefaultConfig=checked
+                                    if(checked) {
+                                        selectedDestIds=destinations.filter{it.enabled}.map{it.id}.toSet()
+                                        tempScopeMode=if(data.settings.allFolders)"all" else "albums"
+                                        tempMediaPolicy=if(data.settings.quality=="saver")"saver" else "original"
+                                    }
+                                }
+                            )
+                            .padding(vertical=4.dp),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(10.dp)
+                    ) {
+                        Checkbox(checked=useDefaultConfig,onCheckedChange=null)
+                        LText("使用默认配置",style=MaterialTheme.typography.bodyMedium)
+                    }
+
+                    if(!useDefaultConfig) {
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            LText("仅本次生效，不改动默认配置",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+
+                            LText("本次目的地",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            destinations.forEach { dest ->
+                                val checked=dest.id in selectedDestIds
+                                Row(
+                                    modifier=Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value=checked,
+                                            role=Role.Checkbox,
+                                            onValueChange={ isChecked ->
+                                                selectedDestIds=if(isChecked)selectedDestIds+dest.id else selectedDestIds-dest.id
+                                            }
+                                        )
+                                        .padding(vertical=4.dp),
+                                    verticalAlignment=Alignment.CenterVertically,
+                                    horizontalArrangement=Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Checkbox(checked=checked,onCheckedChange=null)
+                                    DestinationStatusDot(dest.status.color)
+                                    LText(dest.name,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.weight(1f))
+                                    if(!dest.isRealGoogle)DestinationMockTag()
+                                }
+                            }
+
+                            LText("本次备份范围",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.selectableGroup()) {
+                                listOf("all" to "全部照片","albums" to "指定相册","date_range" to "时间范围").forEach { (key,label) ->
+                                    Row(
+                                        modifier=Modifier
+                                            .fillMaxWidth()
+                                            .selectable(
+                                                selected=tempScopeMode==key,
+                                                role=Role.RadioButton,
+                                                onClick={tempScopeMode=key}
+                                            )
+                                            .padding(vertical=4.dp),
+                                        verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        RadioButton(selected=tempScopeMode==key,onClick=null)
+                                        LText(label,style=MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+
+                            LText("本次媒体策略",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.selectableGroup()) {
+                                listOf("original" to "原图","saver" to "节省空间").forEach { (key,label) ->
+                                    Row(
+                                        modifier=Modifier
+                                            .fillMaxWidth()
+                                            .selectable(
+                                                selected=tempMediaPolicy==key,
+                                                role=Role.RadioButton,
+                                                onClick={tempMediaPolicy=key}
+                                            )
+                                            .padding(vertical=4.dp),
+                                        verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        RadioButton(selected=tempMediaPolicy==key,onClick=null)
+                                        LText(label,style=MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-        } else {
-            Column {
-                if(skippedBackedUp!=null)LText("本地原图 ${count} 项 · 将跳过已备份 ${skippedBackedUp} 项")
-                else LText("${count} 项")
-                LText(qualityName(data.settings.quality));LText(livePhotoLabel(data.settings.livePhotoPairing))
-            }
-        }
-    },confirmButton={TextButton(onClick=onConfirm,enabled=!vm.busy){LText("开始备份")}},dismissButton={TextButton(onClick=onDismiss){LText("取消")}})
+        },
+        confirmButton={
+            TextButton(
+                onClick=onConfirm,
+                enabled=!vm.busy&&(useDefaultConfig||selectedDestIds.isNotEmpty())
+            ){LText(confirmLabel)}
+        },
+        dismissButton={TextButton(onClick=onDismiss){LText("取消")}}
+    )
 }
 
 @Composable
@@ -408,15 +543,7 @@ fun BackupScreen(vm:HarborViewModel,data:HarborUiData,onLogin:()->Unit) {
         if(!vm.engineReady)Helper("应用初始化尚未完成。请检查运行环境后重试。")
     }
     if(confirm)BackupConfirmation(vm,data,"开始增量备份",data.scope.size,skippedBackedUp=data.scopedBackedUpCount,onDismiss={confirm=false}){confirm=false;vm.start()}
-    if(confirmFullBackup) {
-        AlertDialog(
-            onDismissRequest={confirmFullBackup=false},
-            title={LText("开始全量备份")},
-            text={LText("将逐项核对云端并补备份缺失（本地原图 ${data.scope.size} 项）")},
-            confirmButton={TextButton(onClick={confirmFullBackup=false;vm.start(full=true)},enabled=!vm.busy){LText("开始全量备份")}},
-            dismissButton={TextButton(onClick={confirmFullBackup=false}){LText("取消")}}
-        )
-    }
+    if(confirmFullBackup)BackupConfirmation(vm,data,"开始全量备份",data.scope.size,fullBackup=true,confirmLabel="开始全量备份",onDismiss={confirmFullBackup=false}){confirmFullBackup=false;vm.start(full=true)}
 }
 
 @Composable

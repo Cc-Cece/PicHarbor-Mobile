@@ -41,6 +41,10 @@ fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()-
     }
     ProductPage("设置",vm,true) {
         ProductSection {
+            SettingsRow("本地账号","本机使用中",icon=Icons.Outlined.AccountCircle,onClick={localAccountDialog=true})
+            SettingsRow("绑定云账号同步","即将推出",icon=Icons.Outlined.Sync,onClick={cloudSyncDialog=true})
+        }
+        ProductSection {
             SettingsRow(
                 title="备份目的地",
                 subtitle=destinationSummary,
@@ -54,11 +58,7 @@ fun UnifiedSettingsScreen(vm:HarborViewModel,data:HarborUiData,onPermissions:()-
                 }
             )
         }
-        ProductSection {
-            SettingsRow("本地账号","本机使用中",icon=Icons.Outlined.AccountCircle,onClick={localAccountDialog=true})
-            SettingsRow("绑定云账号同步","即将推出",icon=Icons.Outlined.Sync,onClick={cloudSyncDialog=true})
-        }
-        ProductSection("备份") {
+        ProductSection("备份",footer="全局默认设置；各目的地可在其详情页单独设置。") {
             SettingsRow("备份偏好",icon=Icons.Outlined.CloudUpload,onClick={vm.navigate("preferences")})
             SettingsRow("备份范围",icon=Icons.Outlined.Folder,onClick={vm.navigate("folders")})
             SettingsRow("网络与后台",icon=Icons.Outlined.Wifi,onClick={vm.navigate("network")})

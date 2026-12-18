@@ -38,8 +38,17 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
             'SettingsRow("绑定云账号同步"',
             'SettingsRow("应用内代理"',
             'SettingsRow("插件中心"',
+            "全局默认设置；各目的地可在其详情页单独设置。",
         ):
             self.assertIn(expected, settings_block)
+
+        local_idx = settings_block.index('SettingsRow("本地账号"')
+        cloud_idx = settings_block.index('SettingsRow("绑定云账号同步"')
+        dest_idx = settings_block.index('title="备份目的地"')
+        backup_idx = settings_block.index('ProductSection("备份"')
+        self.assertLess(local_idx, cloud_idx)
+        self.assertLess(cloud_idx, dest_idx)
+        self.assertLess(dest_idx, backup_idx)
 
     def test_destinations_platforms_auth_styles_backfill_and_about_screen(self):
         models = self._read(SRC / "DestinationModels.kt")
@@ -59,13 +68,25 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
             "重新登录",
             "移除目的地",
             "备份范围",
+            "媒体策略",
             "相册映射",
             "仅通过 Wi-Fi 备份",
+            "自动备份",
+            "已备份判定模式",
             "关于此目的地",
             "切换或管理账号",
             "登录状态与凭据",
+            "Icons.Outlined.HelpOutline",
+            "添加说明",
+            "查看文档",
+            "DestinationMockData.DOCS_URL",
+            "DestinationMockData.setupGuideSteps(platform)",
         ):
             self.assertIn(expected, screens)
+
+        self.assertIn('const val DOCS_URL = "https://docs.akihito.dpdns.org/picharbor"', models)
+        self.assertIn("fun createMockDestination(", models)
+        self.assertIn("fun setupGuideSteps(", models)
 
     def test_overview_dialog_gallery_and_detail_multi_destination_ui(self):
         parity = self._read(SRC / "ParityScreens.kt")
@@ -77,6 +98,12 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
             "部分备份",
             "未备份",
             "skippedBackedUp=data.scopedBackedUpCount",
+            "fullBackup=true",
+            "使用默认配置",
+            "本次目的地",
+            "本次备份范围",
+            "本次媒体策略",
+            "仅本次生效，不改动默认配置",
             "PartialBackupBadge(",
             "vm.toggleDestinationFilter(",
             "vm.clearDestinationFilters()",
@@ -105,6 +132,7 @@ class MultiDestinationAndroidUiGuardTests(unittest.TestCase):
         junit = self._read(TEST / "MultiDestinationUiTest.kt")
         self.assertIn("googleAlwaysAppearsFirstAndDefaultMocksCoverRequiredStates", junit)
         self.assertIn("summaryAndGalleryFiltersProduceConsistentThreeStateCounts", junit)
+        self.assertIn("newMockDestinationInheritsGlobalPreferencesAndEachPlatformHasSetupSteps", junit)
 
 
 if __name__ == "__main__":

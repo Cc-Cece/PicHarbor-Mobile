@@ -440,21 +440,7 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         mockDestinations=mockDestinations.map{if(it.id==id)it.copy(enabled=enabled) else it}
     }
     fun addMockDestination(platform:DestinationPlatform,accountInput:String="",endpointInput:String="") {
-        val account=accountInput.trim().ifEmpty{platform.defaultAccount}
-        val endpoint=endpointInput.trim().ifEmpty{platform.defaultEndpoint}
-        val item=MockDestination(
-            id="mock_${platform.id}_${UUID.randomUUID().toString().take(6)}",
-            platform=platform,
-            account=account,
-            baseStatus=DestinationStatus.HEALTHY,
-            enabled=true,
-            usedBytes=0L,
-            totalBytes=platform.defaultTotalBytes,
-            lastBackupLabel="刚刚添加",
-            lastBackupResult="尚未开始备份",
-            endpoint=endpoint,
-            coveragePermille=550
-        )
+        val item=DestinationMockData.createMockDestination(platform,settings.value,accountInput,endpointInput)
         mockDestinations=mockDestinations+item
         pendingBackfillDestination=platform.displayName
         popBackTo("destinations")
@@ -472,12 +458,27 @@ class HarborViewModel(app:Application):AndroidViewModel(app) {
         message="已移除目的地"
         backFrom(origin)
     }
-    fun updateMockDestinationSettings(id:String,scopeMode:String?=null,albumMapping:String?=null,wifiOnly:Boolean?=null) {
+    fun updateMockDestinationSettings(
+        id:String,
+        scopeMode:String?=null,
+        selectedAlbums:Set<String>?=null,
+        dateRange:String?=null,
+        mediaPolicy:String?=null,
+        albumMapping:String?=null,
+        wifiOnly:Boolean?=null,
+        autoBackup:Boolean?=null,
+        matchMode:String?=null
+    ) {
         mockDestinations=mockDestinations.map{
             if(it.id==id)it.copy(
                 scopeMode=scopeMode?:it.scopeMode,
+                selectedAlbums=selectedAlbums?:it.selectedAlbums,
+                dateRange=dateRange?:it.dateRange,
+                mediaPolicy=mediaPolicy?:it.mediaPolicy,
                 albumMapping=albumMapping?:it.albumMapping,
-                wifiOnly=wifiOnly?:it.wifiOnly
+                wifiOnly=wifiOnly?:it.wifiOnly,
+                autoBackup=autoBackup?:it.autoBackup,
+                matchMode=matchMode?:it.matchMode
             ) else it
         }
     }

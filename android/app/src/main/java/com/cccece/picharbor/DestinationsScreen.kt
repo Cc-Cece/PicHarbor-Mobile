@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.cccece.picharbor
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -403,7 +406,9 @@ fun AddDestinationScreen(vm: HarborViewModel) {
 @Composable
 fun ConnectDestinationScreen(vm: HarborViewModel) {
     val platform = vm.connectingPlatform
+    val context = LocalContext.current
     val focus = LocalFocusManager.current
+    var showGuide by rememberSaveable(platform.id) { mutableStateOf(true) }
     var account by rememberSaveable(platform.id) { mutableStateOf("") }
     var password by remember(platform.id) { mutableStateOf("") }
     var showPassword by remember(platform.id) { mutableStateOf(false) }
@@ -412,7 +417,15 @@ fun ConnectDestinationScreen(vm: HarborViewModel) {
     var accessKey by rememberSaveable(platform.id) { mutableStateOf("") }
     var secretKey by remember(platform.id) { mutableStateOf("") }
 
-    ProductPage(platform.displayName, vm) {
+    ProductPage(
+        platform.displayName,
+        vm,
+        actions = {
+            IconButton(onClick = { showGuide = true }) {
+                LIcon(Icons.Outlined.HelpOutline, "添加说明")
+            }
+        }
+    ) {
         ProductSection {
             Row(
                 modifier = Modifier
@@ -645,6 +658,49 @@ fun ConnectDestinationScreen(vm: HarborViewModel) {
             }
         }
     }
+
+    if (showGuide) {
+        val steps = DestinationMockData.setupGuideSteps(platform)
+        AlertDialog(
+            onDismissRequest = { showGuide = false },
+            title = { LText("如何添加 ${localize(platform.displayName)}") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    steps.forEachIndexed { index, step ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            LText(
+                                "${index + 1}.",
+                                localize = false,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LText(
+                                step,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGuide = false }) { LText("我知道了") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (!context.openProductIntent(Intent(Intent.ACTION_VIEW, Uri.parse(DestinationMockData.DOCS_URL)))) {
+                        vm.say("暂时无法打开此页面")
+                    }
+                }) { LText("查看文档") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -660,7 +716,18 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
 
     var confirmRemove by remember { mutableStateOf(false) }
     var scopePickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
+    var mediaPolicyPickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
     var albumPickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
+    var matchModePickerOpen by rememberSaveable(dest.id) { mutableStateOf(false) }
+    val scopeSubtitle = if (dest.isRealGoogle) {
+        if (data.settings.allFolders) "全部照片" else "指定相册"
+    } else {
+        when (dest.scopeMode) {
+            "albums" -> if (dest.selectedAlbums.isNotEmpty()) "指定相册（${dest.selectedAlbums.size} 个）" else "指定相册"
+            "date_range" -> "时间范围 · ${localize(DestinationMockData.dateRangeLabel(dest.dateRange))}"
+            else -> "全部照片"
+        }
+    }
 
     ProductPage(dest.name, vm) {
         ProductSection("连接状态") {
@@ -775,15 +842,20 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
         ProductSection("目的地设置") {
             SettingsRow(
                 title = "备份范围",
-                subtitle = if (dest.isRealGoogle) {
-                    if (data.settings.allFolders) "全部可访问项目" else "自定义文件夹"
-                } else {
-                    DestinationMockData.scopeLabel(dest.scopeMode)
-                },
+                subtitle = scopeSubtitle,
                 icon = Icons.Outlined.Folder,
                 onClick = {
                     if (dest.isRealGoogle) vm.navigate("folders")
                     else scopePickerOpen = true
+                }
+            )
+            SettingsRow(
+                title = "媒体策略",
+                subtitle = if (dest.isRealGoogle) qualityName(data.settings.quality) else DestinationMockData.mediaPolicyLabel(dest.mediaPolicy),
+                icon = Icons.Outlined.Tune,
+                onClick = {
+                    if (dest.isRealGoogle) vm.navigate("preferences")
+                    else mediaPolicyPickerOpen = true
                 }
             )
             SettingsRow(
@@ -805,6 +877,29 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 if (dest.isRealGoogle) vm.setMobile(if (checked) "none" else "all")
                 else vm.updateMockDestinationSettings(dest.id, wifiOnly = checked)
             }
+            ToggleRow(
+                title = "自动备份",
+                subtitle = "",
+                checked = dest.autoBackup,
+                icon = Icons.Outlined.Sync,
+                enabled = if (dest.isRealGoogle) !vm.busy else true
+            ) { checked ->
+                if (dest.isRealGoogle) {
+                    if (checked && !data.settings.onboarded) vm.navigate("folders")
+                    else vm.setBoolean("auto", checked)
+                } else {
+                    vm.updateMockDestinationSettings(dest.id, autoBackup = checked)
+                }
+            }
+            SettingsRow(
+                title = "已备份判定模式",
+                subtitle = DestinationMockData.matchModeLabel(dest.matchMode),
+                icon = Icons.Outlined.VerifiedUser,
+                onClick = {
+                    if (dest.isRealGoogle) vm.navigate("checks")
+                    else matchModePickerOpen = true
+                }
+            )
         }
 
         ProductSection {
@@ -843,13 +938,64 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
         )
     }
 
+    val deviceFolderNames = remember(data.media) {
+        data.media.map { it.folderName }.filter { it.isNotBlank() }.toSet()
+    }
+    val albumCandidates = remember(deviceFolderNames) {
+        deviceFolderNames.sorted().ifEmpty { DestinationMockData.sampleAlbums }
+    }
+
     ProductBottomSheet("备份范围", { scopePickerOpen = false }, visible = scopePickerOpen) {
         val dismiss = sheetDismissAction()
-        listOf("all" to "全部可访问项目", "camera" to "仅相机", "custom" to "自定义文件夹").forEach { (key, label) ->
+        listOf("all" to "全部照片", "albums" to "指定相册", "date_range" to "时间范围").forEach { (key, label) ->
             Choice(label, dest.scopeMode == key) {
-                dismiss {
-                    scopePickerOpen = false
+                if (key == "all") {
+                    dismiss {
+                        scopePickerOpen = false
+                        vm.updateMockDestinationSettings(dest.id, scopeMode = "all")
+                    }
+                } else {
                     vm.updateMockDestinationSettings(dest.id, scopeMode = key)
+                }
+            }
+        }
+        if (dest.scopeMode == "albums") {
+            HorizontalDivider()
+            LText("选择相册", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            albumCandidates.forEach { albumName ->
+                NativeCheckRow(
+                    title = albumName,
+                    checked = albumName in dest.selectedAlbums,
+                    localized = albumName !in deviceFolderNames
+                ) { isChecked ->
+                    val next = if (isChecked) dest.selectedAlbums + albumName else dest.selectedAlbums - albumName
+                    vm.updateMockDestinationSettings(dest.id, scopeMode = "albums", selectedAlbums = next)
+                }
+            }
+        } else if (dest.scopeMode == "date_range") {
+            HorizontalDivider()
+            LText("选择时间范围", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf("30d" to "最近 30 天", "90d" to "最近 90 天", "365d" to "最近 1 年").forEach { (rangeKey, rangeLabel) ->
+                Choice(rangeLabel, dest.dateRange == rangeKey) {
+                    vm.updateMockDestinationSettings(dest.id, scopeMode = "date_range", dateRange = rangeKey)
+                }
+            }
+        }
+        if (dest.scopeMode != "all") {
+            Button(
+                onClick = { dismiss { scopePickerOpen = false } },
+                modifier = Modifier.fillMaxWidth()
+            ) { LText("完成") }
+        }
+    }
+
+    ProductBottomSheet("媒体策略", { mediaPolicyPickerOpen = false }, visible = mediaPolicyPickerOpen) {
+        val dismiss = sheetDismissAction()
+        listOf("original" to "原图", "saver" to "节省空间").forEach { (key, label) ->
+            Choice(label, dest.mediaPolicy == key) {
+                dismiss {
+                    mediaPolicyPickerOpen = false
+                    vm.updateMockDestinationSettings(dest.id, mediaPolicy = key)
                 }
             }
         }
@@ -862,6 +1008,18 @@ fun DestinationDetailScreen(vm: HarborViewModel, data: HarborUiData) {
                 dismiss {
                     albumPickerOpen = false
                     vm.updateMockDestinationSettings(dest.id, albumMapping = key)
+                }
+            }
+        }
+    }
+
+    ProductBottomSheet("已备份判定模式", { matchModePickerOpen = false }, visible = matchModePickerOpen) {
+        val dismiss = sheetDismissAction()
+        listOf(BackupPolicy.MODE_RELAXED to "宽松（默认）", BackupPolicy.MODE_STRICT to "严格").forEach { (key, label) ->
+            Choice(label, dest.matchMode == key) {
+                dismiss {
+                    matchModePickerOpen = false
+                    vm.updateMockDestinationSettings(dest.id, matchMode = key)
                 }
             }
         }

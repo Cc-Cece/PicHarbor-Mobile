@@ -171,8 +171,13 @@ data class MockDestination(
     val lastBackupResult: String,
     val endpoint: String = platform.defaultEndpoint,
     val scopeMode: String = "all",
+    val selectedAlbums: Set<String> = emptySet(),
+    val dateRange: String = "30d",
+    val mediaPolicy: String = "original",
     val albumMapping: String = "folder",
     val wifiOnly: Boolean = true,
+    val autoBackup: Boolean = true,
+    val matchMode: String = BackupPolicy.MODE_RELAXED,
     val coveragePermille: Int = 650
 ) {
     val effectiveStatus: DestinationStatus
@@ -194,8 +199,13 @@ data class ResolvedDestination(
     val lastBackupResult: String,
     val endpoint: String,
     val scopeMode: String,
+    val selectedAlbums: Set<String>,
+    val dateRange: String,
+    val mediaPolicy: String,
     val albumMapping: String,
     val wifiOnly: Boolean,
+    val autoBackup: Boolean,
+    val matchMode: String,
     val coveragePermille: Int
 ) {
     val quotaFraction: Float
@@ -214,6 +224,8 @@ data class MultiBackupSummary(
 
 object DestinationMockData {
     const val GOOGLE_ID = "google_photos"
+    const val DOCS_URL = "https://docs.akihito.dpdns.org/picharbor"
+    val sampleAlbums = listOf("相机", "截屏", "微信", "收藏")
     private const val GB = 1024L * 1024L * 1024L
 
     fun defaultMocks(): List<MockDestination> = listOf(
@@ -227,6 +239,11 @@ object DestinationMockData {
             totalBytes = 2048L * GB,
             lastBackupLabel = "今天 14:20",
             lastBackupResult = "今天 14:20 · 已完成",
+            scopeMode = "all",
+            mediaPolicy = "original",
+            wifiOnly = true,
+            autoBackup = true,
+            matchMode = BackupPolicy.MODE_RELAXED,
             coveragePermille = 700
         ),
         MockDestination(
@@ -239,6 +256,12 @@ object DestinationMockData {
             totalBytes = 1024L * GB,
             lastBackupLabel = "昨天 22:10",
             lastBackupResult = "昨天 22:10 · 需重新登录",
+            scopeMode = "albums",
+            selectedAlbums = setOf("相机"),
+            mediaPolicy = "original",
+            wifiOnly = true,
+            autoBackup = true,
+            matchMode = BackupPolicy.MODE_STRICT,
             coveragePermille = 450
         ),
         MockDestination(
@@ -251,8 +274,42 @@ object DestinationMockData {
             totalBytes = 1024L * GB,
             lastBackupLabel = "3 天前",
             lastBackupResult = "3 天前 · 已停用",
+            scopeMode = "date_range",
+            dateRange = "30d",
+            mediaPolicy = "saver",
+            wifiOnly = true,
+            autoBackup = false,
+            matchMode = BackupPolicy.MODE_RELAXED,
             coveragePermille = 300
         )
+    )
+
+    fun createMockDestination(
+        platform: DestinationPlatform,
+        global: HarborSettings,
+        accountInput: String = "",
+        endpointInput: String = "",
+        id: String = "mock_${platform.id}_${java.util.UUID.randomUUID().toString().take(6)}"
+    ): MockDestination = MockDestination(
+        id = id,
+        platform = platform,
+        account = accountInput.trim().ifEmpty { platform.defaultAccount },
+        baseStatus = DestinationStatus.HEALTHY,
+        enabled = true,
+        usedBytes = 0L,
+        totalBytes = platform.defaultTotalBytes,
+        lastBackupLabel = "刚刚添加",
+        lastBackupResult = "尚未开始备份",
+        endpoint = endpointInput.trim().ifEmpty { platform.defaultEndpoint },
+        scopeMode = if (global.allFolders) "all" else "albums",
+        selectedAlbums = if (global.allFolders) emptySet() else global.folders,
+        dateRange = "30d",
+        mediaPolicy = if (global.quality == "saver") "saver" else "original",
+        albumMapping = if (global.albumMode == "none") "none" else "folder",
+        wifiOnly = global.wifi,
+        autoBackup = global.auto,
+        matchMode = global.backedUpMatchMode,
+        coveragePermille = 550
     )
 
     fun resolve(
@@ -293,9 +350,14 @@ object DestinationMockData {
             lastBackupLabel = googleLastBackupLabel.ifEmpty { "暂无" },
             lastBackupResult = googleResult,
             endpoint = DestinationPlatform.GOOGLE_PHOTOS.defaultEndpoint,
-            scopeMode = if (data.settings.allFolders) "all" else "custom",
+            scopeMode = if (data.settings.allFolders) "all" else "albums",
+            selectedAlbums = if (data.settings.allFolders) emptySet() else data.settings.folders,
+            dateRange = "30d",
+            mediaPolicy = data.settings.quality,
             albumMapping = data.settings.albumMode,
             wifiOnly = data.settings.wifi,
+            autoBackup = data.settings.auto,
+            matchMode = data.settings.backedUpMatchMode,
             coveragePermille = 1000
         )
         val resolvedMocks = mocks.map { mock ->
@@ -314,8 +376,13 @@ object DestinationMockData {
                 lastBackupResult = mock.lastBackupResult,
                 endpoint = mock.endpoint,
                 scopeMode = mock.scopeMode,
+                selectedAlbums = mock.selectedAlbums,
+                dateRange = mock.dateRange,
+                mediaPolicy = mock.mediaPolicy,
                 albumMapping = mock.albumMapping,
                 wifiOnly = mock.wifiOnly,
+                autoBackup = mock.autoBackup,
+                matchMode = mock.matchMode,
                 coveragePermille = mock.coveragePermille
             )
         }
@@ -430,15 +497,81 @@ object DestinationMockData {
     }
 
     fun scopeLabel(scopeMode: String): String = when (scopeMode) {
-        "camera" -> "仅相机"
-        "custom" -> "自定义文件夹"
-        else -> "全部可访问项目"
+        "albums" -> "指定相册"
+        "date_range" -> "时间范围"
+        else -> "全部照片"
+    }
+
+    fun dateRangeLabel(dateRange: String): String = when (dateRange) {
+        "90d" -> "最近 90 天"
+        "365d" -> "最近 1 年"
+        else -> "最近 30 天"
+    }
+
+    fun mediaPolicyLabel(policy: String): String = when (policy) {
+        "saver" -> "节省空间"
+        else -> "原图"
+    }
+
+    fun matchModeLabel(mode: String): String = when (mode) {
+        BackupPolicy.MODE_STRICT -> "严格"
+        else -> "宽松（默认）"
     }
 
     fun albumMappingLabel(mapping: String): String = when (mapping) {
         "month" -> "按年月归档"
         "none" -> "不分类"
         else -> "按来源文件夹"
+    }
+
+    fun setupGuideSteps(platform: DestinationPlatform): List<String> = when (platform) {
+        DestinationPlatform.ALIYUN_DRIVE -> listOf(
+            "在手机上打开阿里云盘 App 并登录账号",
+            "使用阿里云盘的扫一扫功能扫描本页二维码",
+            "在阿里云盘中确认授权登录",
+            "返回本页完成添加，并按需调整目的地设置"
+        )
+        DestinationPlatform.QUARK_DRIVE -> listOf(
+            "在手机上打开夸克 App 并登录账号",
+            "使用夸克的扫一扫功能扫描本页二维码",
+            "在夸克中确认授权登录",
+            "返回本页完成添加，并按需调整目的地设置"
+        )
+        DestinationPlatform.BAIDU_PAN -> listOf(
+            "准备已注册的百度网盘账号与密码",
+            "在本页输入账号或邮箱及密码",
+            "点击「登录并添加」完成绑定",
+            "添加后可在目的地详情页调整备份范围与偏好"
+        )
+        DestinationPlatform.ONEDRIVE -> listOf(
+            "准备你的 Microsoft 账号与密码",
+            "在本页输入账号邮箱及密码",
+            "点击「登录并添加」完成绑定",
+            "添加后可在目的地详情页调整备份范围与偏好"
+        )
+        DestinationPlatform.WEBDAV -> listOf(
+            "在网盘或 NAS 中开启 WebDAV 并获取服务器地址",
+            "填写服务器地址、用户名与密码或应用密钥",
+            "点击「连接并添加」完成配置",
+            "添加后可在目的地详情页调整备份范围与偏好"
+        )
+        DestinationPlatform.S3 -> listOf(
+            "在对象存储服务商创建存储桶并获取端点地址",
+            "生成并复制可用的 Access Key 与 Secret Key",
+            "在本页填写端点地址、存储桶及密钥信息",
+            "点击「连接并添加」完成配置"
+        )
+        DestinationPlatform.IMMICH -> listOf(
+            "在 Immich 网页端的账号设置中创建 API 密钥",
+            "准备可访问的 Immich 服务器地址",
+            "在本页填写服务器地址与 API 密钥",
+            "点击「连接并添加」完成配置"
+        )
+        DestinationPlatform.GOOGLE_PHOTOS -> listOf(
+            "准备好你的 Google 账号",
+            "按提示登录并授权访问",
+            "完成后可在目的地详情页调整备份设置"
+        )
     }
 
     fun formatStorageSize(bytes: Long): String {

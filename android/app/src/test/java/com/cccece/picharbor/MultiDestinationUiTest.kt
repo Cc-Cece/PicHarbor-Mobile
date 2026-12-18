@@ -106,4 +106,37 @@ class MultiDestinationUiTest {
         assertEquals("2 TB", DestinationMockData.formatStorageSize(2048L * gb))
         assertEquals("1 TB", DestinationMockData.formatStorageSize(1024L * gb))
     }
+
+    @Test
+    fun newMockDestinationInheritsGlobalPreferencesAndEachPlatformHasSetupSteps() {
+        val global = HarborSettings(
+            account = "user@gmail.com",
+            allFolders = false,
+            folders = setOf("camera", "travel"),
+            quality = "saver",
+            albumMode = "none",
+            wifi = false,
+            auto = true,
+            backedUpMatchMode = BackupPolicy.MODE_STRICT
+        )
+        val created = DestinationMockData.createMockDestination(
+            platform = DestinationPlatform.WEBDAV,
+            global = global,
+            accountInput = "nas-user",
+            endpointInput = "https://nas.local/dav"
+        )
+        assertEquals("albums", created.scopeMode)
+        assertEquals(setOf("camera", "travel"), created.selectedAlbums)
+        assertEquals("saver", created.mediaPolicy)
+        assertEquals("none", created.albumMapping)
+        assertFalse(created.wifiOnly)
+        assertTrue(created.autoBackup)
+        assertEquals(BackupPolicy.MODE_STRICT, created.matchMode)
+
+        for (platform in DestinationPlatform.addable) {
+            val steps = DestinationMockData.setupGuideSteps(platform)
+            assertTrue("Expected 3..5 setup steps for ${platform.id}", steps.size in 3..5)
+        }
+        assertEquals("https://docs.akihito.dpdns.org/picharbor", DestinationMockData.DOCS_URL)
+    }
 }
