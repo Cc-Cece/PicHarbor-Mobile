@@ -23,6 +23,19 @@ class DiagnosticsPolicyTest {
         assertFalse(clean.toString().contains("https://"))
         assertEquals("IMG_0001.jpg",clean.getString("filename"))
     }
+    @Test fun proxyRouteFieldsSurviveAllowlistWithoutAddress() {
+        val source=JSONObject().put("proxy_enabled",true).put("proxy_scheme","socks5")
+            .put("proxy_loopback",true).put("proxy_port",7890).put("route","app_proxy")
+            .put("gate_wait_ms",1234).put("proxy_host","secret-sentinel")
+        val clean=DiagnosticFields.clean(source)
+        assertTrue(clean.getBoolean("proxy_enabled"))
+        assertEquals("socks5",clean.getString("proxy_scheme"))
+        assertTrue(clean.getBoolean("proxy_loopback"))
+        assertEquals(7890,clean.getInt("proxy_port"))
+        assertEquals("app_proxy",clean.getString("route"))
+        assertEquals(1234,clean.getInt("gate_wait_ms"))
+        assertFalse(clean.toString().contains("secret-sentinel"))
+    }
     @Test fun exceptionsKeepTypesAndSymbolsWithoutMessages() {
         val error=IllegalStateException("token=secret-sentinel",IllegalArgumentException("user@example.com"))
         val safe=DiagnosticFields.error(error)

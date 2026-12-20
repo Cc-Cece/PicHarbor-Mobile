@@ -71,8 +71,15 @@ class Engine(private val context:Context) {
         val started=android.os.SystemClock.elapsedRealtime()
         Diagnostics.event("engine.call_started",diagnostic,JSONObject().put("action",action))
         var outcome="error"
+        var code=""
+        var gateStarted=0L
+        var gateWaitMs=-1L
         try {
+            // Pipeline gate waiting is part of duration_ms; record it
+            // separately so queueing is not mistaken for execution time.
+            gateStarted=android.os.SystemClock.elapsedRealtime()
             lease?.enter(when(action){"fingerprint"->"preparation";"lookup","process_pair"->"lookup";"sync_album"->"commit";"motion_status"->"confirmation";else->"upload"})
+            gateWaitMs=android.os.SystemClock.elapsedRealtime()-gateStarted
             val result=try {
                 JSONObject(Python.getInstance().getModule("picharbor_engine").callAttr("dispatch",action,value.toString(),source,activeCallback).toString())
             } catch (error:Exception){Diagnostics.event("error.captured",diagnostic,DiagnosticFields.error(error),"ERROR");throw EngineFailure(if(activeCallback.isCancelled())"CANCELLED" else "ENGINE_ERROR")}
@@ -86,9 +93,15 @@ class Engine(private val context:Context) {
             outcome="success"
             Diagnostics.event("engine.result",diagnostic,JSONObject().put("state",result.optString("state")).put("code",result.optString("error")))
             result
+        } catch(error:EngineFailure) {
+            code=error.code;throw error
         } finally {
             lease?.close();activeCallback.attachPipeline(null)
-            Diagnostics.event("engine.call_finished",diagnostic,JSONObject().put("action",action).put("outcome",outcome).put("duration_ms",android.os.SystemClock.elapsedRealtime()-started))
+            val finished=JSONObject().put("action",action).put("outcome",outcome).put("duration_ms",android.os.SystemClock.elapsedRealtime()-started)
+            if(code.isNotEmpty())finished.put("code",code)
+            if(gateWaitMs<0&&gateStarted>0)gateWaitMs=android.os.SystemClock.elapsedRealtime()-gateStarted
+            if(lease!=null&&gateWaitMs>=0)finished.put("gate_wait_ms",gateWaitMs)
+            Diagnostics.event("engine.call_finished",diagnostic,finished)
         }
     }
 

@@ -31,6 +31,10 @@ class PicHarborApp:Application(), coil.ImageLoaderFactory, androidx.work.Configu
         } catch (error:Exception){engineReady=false;Diagnostics.event("error.captured",attrs=DiagnosticFields.error(error),level="ERROR")}
         Diagnostics.event("engine.initialized",attrs=org.json.JSONObject().put("engine_ready",engineReady))
         graph=AppGraph(this,engineReady)
+        // Keep environment.changed's proxy_enabled in step with the setting,
+        // including toggles and remote-policy changes, without logging the
+        // proxy address or credentials.
+        graph.scope.launch { graph.preferences.flow.collect { Diagnostics.setProxyEnabled(it.proxyEnabled) } }
         graph.scope.launch {
             try {
             runCatching { graph.credentials.migrateLegacy(graph.preferences.get().account) }

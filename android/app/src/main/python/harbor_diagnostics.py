@@ -109,14 +109,54 @@ def endpoint(url, method):
     return "unknown"
 
 
+def proxy_attrs(proxy_url):
+    """Describe the in-app proxy route without the raw host or credentials.
+
+    Only the scheme, whether the proxy endpoint is loopback, and its port are
+    recorded, so an exported log can show that a request went through the
+    in-app proxy (route=app_proxy) without leaking the node address.
+    """
+    if not proxy_url:
+        return {"proxy_enabled": False, "proxy_scheme": None, "proxy_loopback": False,
+                "proxy_port": None, "route": "no_app_proxy"}
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(str(proxy_url))
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError:
+        return {"proxy_enabled": True, "proxy_scheme": "other", "proxy_loopback": False,
+                "proxy_port": None, "route": "app_proxy"}
+    scheme = parsed.scheme.lower()
+    loopback = host == "localhost" or host.endswith(".localhost")
+    if not loopback and host:
+        import ipaddress
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = False
+    return {"proxy_enabled": True,
+            "proxy_scheme": scheme if scheme in ("http", "https", "socks5", "socks5h", "socks4") else "other",
+            "proxy_loopback": loopback, "proxy_port": port, "route": "app_proxy"}
+
+
 class ObservedSession(requests.Session):
     def request(self, method, url, **kwargs):
         limit = kwargs.get("timeout")
         connect, read = limit if isinstance(limit, tuple) else (limit, limit)
+        # Effective proxies for this request: per-request values override the
+        # session's, mirroring requests' own merge. trust_env is off, so no
+        # environment proxy can appear here unrecorded.
+        proxies = dict(self.proxies or {})
+        if isinstance(kwargs.get("proxies"), dict):
+            proxies.update(kwargs["proxies"])
+        from urllib.parse import urlsplit
+        target_scheme = urlsplit(url).scheme.lower()
+        proxy_url = proxies.get(target_scheme, proxies.get("all"))
         attrs = {"endpoint": endpoint(url, method), "method": method.upper(),
                  "timeout_connect_ms": int(connect*1000) if connect is not None else None,
                  "timeout_read_ms": int(read*1000) if read is not None else None,
-                 "socket_send_progress": "unavailable"}
+                 "socket_send_progress": "unavailable", **proxy_attrs(proxy_url)}
         prior = _context.get() or {}
         child = dict(prior, parent_span_id=prior.get("span_id", ""), span_id=uuid.uuid4().hex[:16])
         start = time.monotonic()
