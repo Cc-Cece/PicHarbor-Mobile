@@ -32,6 +32,10 @@ Important attrs (numbers use bytes or milliseconds unless stated otherwise):
 | error_type/cause_types/stack/errno/category | Safe types, symbols and numeric codes; exception messages and locals are omitted |
 | filename | Basename may be retained; no full media paths or contents |
 | foreground/network/vpn/network_validated | Observed process and network state, not proof that an endpoint is reachable |
+| proxy_enabled | On environment.changed: the in-app proxy setting. On http.started/finished: whether that request's session carried an in-app proxy |
+| proxy_scheme/proxy_loopback/proxy_port | In-app proxy type (http/socks5/...), whether its endpoint is loopback, and its port. The raw host and credentials are never recorded |
+| route | app_proxy when the request went through the in-app proxy, no_app_proxy otherwise. proxy_enabled=true with route=no_app_proxy means the proxy did not cover that request (direct fallback or system VPN, see vpn); route=app_proxy with a connect/proxy error means the proxy was used but unreachable |
+| gate_wait_ms | On engine.call_finished: time spent waiting for a pipeline gate, included in duration_ms; the remainder is execution |
 | observer_gap_ms | Delay between monitor observations; a large gap means continuous observation was unavailable |
 | rule/certainty | Diagnostic trigger and confidence boundary, never an automatically proven root cause |
 

@@ -44,7 +44,7 @@ object DiagnosticFields {
     private val secrets=Regex("(?i)(bearer\\s+\\S+|(?:password|passwd|token|oauth_token|authorization|cookie|secret|pin|signature)\\s*[:=]\\s*[^\\s,;]+)")
     private val address=Regex("(?i)(?:https?|socks5?)://\\S+")
     private val safe=Regex("^[A-Za-z0-9_.:-]{1,128}$")
-    val keys=setOf("action","operation","outcome","duration_ms","phase","kind","state","from_state","reason","code","error_type","cause_types","stack","endpoint","method","status","timeout_connect_ms","timeout_read_ms","retry_attempt","retry_limit","delay_ms","expected_bytes","source_read_bytes","transport_submitted_bytes","remote_confirmed_bytes","response_read_bytes","measurement","filename","item_count","total_bytes","concurrency","runnable","active","permit_limit","wait_ms","snapshot_id","last_progress_age_ms","started_age_ms","cancelled","available","engine_ready","previous_session","clean_exit","exit_reason","exit_status","exit_timestamp","trace_available","stop_reason","scheduler","accepted","worker_attempt","rule","certainty","fd_count","heap_bytes","thread_count","disk_available_bytes","network","network_validated","vpn","foreground","observer_gap_ms","in_flight","span","owner","waiters","request","attempt","source_kind","source_size","sdk","os","model","abi","version","python_stack","native_stack","socket_send_progress","dropped_events","write_failures","queue_depth","corrupt_lines","policy_version","setting_timeout_ms","effective_timeout_ms","sequence_gap","selected_start","selected_end","zone","provider","checks","approved","removed","result_count","actual_start","actual_end","evicted_files","errno","category","permit_owners")
+    val keys=setOf("action","operation","outcome","duration_ms","phase","kind","state","from_state","reason","code","error_type","cause_types","stack","endpoint","method","status","timeout_connect_ms","timeout_read_ms","retry_attempt","retry_limit","delay_ms","expected_bytes","source_read_bytes","transport_submitted_bytes","remote_confirmed_bytes","response_read_bytes","measurement","filename","item_count","total_bytes","concurrency","runnable","active","permit_limit","wait_ms","snapshot_id","last_progress_age_ms","started_age_ms","cancelled","available","engine_ready","previous_session","clean_exit","exit_reason","exit_status","exit_timestamp","trace_available","stop_reason","scheduler","accepted","worker_attempt","rule","certainty","fd_count","heap_bytes","thread_count","disk_available_bytes","network","network_validated","vpn","proxy_enabled","proxy_scheme","proxy_loopback","proxy_port","route","gate_wait_ms","foreground","observer_gap_ms","in_flight","span","owner","waiters","request","attempt","source_kind","source_size","sdk","os","model","abi","version","python_stack","native_stack","socket_send_progress","dropped_events","write_failures","queue_depth","corrupt_lines","policy_version","setting_timeout_ms","effective_timeout_ms","sequence_gap","selected_start","selected_end","zone","provider","checks","approved","removed","result_count","actual_start","actual_end","evicted_files","errno","category","permit_owners")
     fun id(value:String)=value.takeIf{safe.matches(it)}?:"invalid"
     fun text(value:String):String=secrets.replace(email.replace(address.replace(value,"[REDACTED_URL]"),"[REDACTED_ACCOUNT]"),"[REDACTED]").replace(Regex("[\\p{Cntrl}]")," ").take(384)
     fun clean(value:JSONObject,depth:Int=0):JSONObject {
@@ -118,6 +118,9 @@ object Diagnostics {
     private val ownedPermits=ConcurrentHashMap<String,DiagnosticContext>()
     private val lastEmission=ConcurrentHashMap<String,Long>()
     @Volatile var foreground=false
+    /** In-app proxy setting (not the per-request route); null until preferences load. */
+    @Volatile private var proxyEnabled:Boolean?=null
+    fun setProxyEnabled(value:Boolean){proxyEnabled=value}
     @Volatile private var mainBeat=SystemClock.elapsedRealtime()
     private var lastMonitor=SystemClock.elapsedRealtime()
     private var lastHealth=0L
@@ -270,11 +273,19 @@ object Diagnostics {
     fun snapshot():JSONObject=JSONObject().put("waiters",waitingPermits.get()).put("permit_owners",JSONArray(ownedPermits.values.take(8).map{JSONObject().put("span",it.span).put("attempt",it.attempt).put("owner",it.item)})).put("in_flight",JSONArray(active.values.take(32).map { f -> JSONObject().put("span",f.context.span).put("attempt",f.context.attempt).put("operation",f.operation).put("started_age_ms",SystemClock.elapsedRealtime()-f.started).put("last_progress_age_ms",SystemClock.elapsedRealtime()-f.progress) }))
         .put("active",active.size).put("heap_bytes",Debug.getPss()*1024L).put("fd_count",File("/proc/self/fd").list()?.size?:-1).put("thread_count",Thread.activeCount()).put("disk_available_bytes",directory?.usableSpace?:0)
         .put("foreground",foreground).put("python_stack","unavailable").put("native_stack","unavailable").put("socket_send_progress","unavailable")
-    private fun network():JSONObject=runCatching {
-        val cm=app!!.getSystemService(ConnectivityManager::class.java);val n=cm.getNetworkCapabilities(cm.activeNetwork)
-        JSONObject().put("network",when {n==null->"none";n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)->"wifi";n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)->"cellular";else->"other"})
-            .put("vpn",n?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)?:false).put("network_validated",n?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?:false)
-    }.getOrElse{JSONObject().put("network","unknown")}
+    private fun network():JSONObject {
+        val result=runCatching {
+            val cm=app!!.getSystemService(ConnectivityManager::class.java);val n=cm.getNetworkCapabilities(cm.activeNetwork)
+            JSONObject().put("network",when {n==null->"none";n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)->"wifi";n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)->"cellular";else->"other"})
+                .put("vpn",n?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)?:false).put("network_validated",n?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?:false)
+        }.getOrElse{JSONObject().put("network","unknown")}
+        // Setting state only; whether a request actually used the proxy is
+        // route=app_proxy/no_app_proxy on http.started. Comparing the two
+        // distinguishes proxy off, proxy on but not covering this request
+        // (direct fallback / system VPN), and proxy on but unreachable.
+        proxyEnabled?.let{result.put("proxy_enabled",it)}
+        return result
+    }
 
     /** Export on Dispatchers.IO, never the log writer. No business DB, engine or account access. */
     /** File dates for settings; the export reports exact retained event coverage. */

@@ -12,7 +12,7 @@
     },
     {
       "path": "harbor_diagnostics.py",
-      "sha256": "9d6d0a944dfc957f3721cab97e303a7bbc1e93bc73a932579b69ee20b139d570"
+      "sha256": "a116ea8fafde7ba924e430394b0245859a66b0f3e19851f47de23d24683e0647"
     },
     {
       "path": "picharbor_engine.py",
